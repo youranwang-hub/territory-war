@@ -3,6 +3,10 @@
 /target/
 /output/
 /docs/CLEANUP-PLAN.md
+
+# Local course requirements and original report template
+/Class+Project.pdf
+/课程项目报告模版.docx
 *.class
 
 # Downloaded dependencies (versions and SHA-256 are in scripts/setup.ps1)
