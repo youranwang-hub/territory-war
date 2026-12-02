@@ -1,0 +1,33 @@
+# Reproducible build, test, export and delivery output
+/build/
+/target/
+/output/
+/docs/CLEANUP-PLAN.md
+*.class
+
+# Downloaded dependencies (versions and SHA-256 are in scripts/setup.ps1)
+/lib/
+*.download
+
+# Local account data; keep future SQL/schema files visible to Git
+/data/*.db
+/data/*.db-*
+*.db
+*.db-wal
+*.db-shm
+
+# IDE and local Python tooling
+.idea/
+*.iml
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+
+# Temporary files and editor/OS artifacts
+*.tmp
+*.temp
+*.bak
+~$*
+.DS_Store
+Thumbs.db

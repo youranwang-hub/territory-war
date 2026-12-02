@@ -1,0 +1,10 @@
+package territory.client;
+import javax.swing.*;
+import java.awt.*;
+import territory.analysis.MatchReport;
+final class BattleScoreboard extends JPanel {
+ private MatchReport report;
+ BattleScoreboard(){setPreferredSize(new Dimension(0,184));setOpaque(false);}
+ void showReport(MatchReport r){report=r;repaint();}
+ protected void paintComponent(Graphics graphics){if(report==null)return;Graphics2D g=(Graphics2D)graphics.create();GameArt.quality(g);int w=getWidth(),h=getHeight(),mid=w/2;g.setColor(UiTheme.BLUE);g.fillRect(0,0,mid,h);g.setColor(UiTheme.ORANGE);g.fillRect(mid,0,w-mid,h);g.setColor(UiTheme.INK);g.fillPolygon(new Polygon(new int[]{mid-16,mid+16,mid-24,mid-56},new int[]{0,0,h,h},4));g.setColor(Color.WHITE);g.setFont(UiTheme.font(Font.BOLD,20));g.drawString(ProfilePanel.fit(g,report.blueName(),mid-96),32,36);String orange=ProfilePanel.fit(g,report.orangeName(),mid-96);g.drawString(orange,w-32-g.getFontMetrics().stringWidth(orange),36);g.setFont(UiTheme.font(Font.BOLD,48));g.drawString(Integer.toString(report.blue().area()),32,94);String area=Integer.toString(report.orange().area());g.drawString(area,w-32-g.getFontMetrics().stringWidth(area),94);g.setFont(UiTheme.font(Font.BOLD,24));g.drawString("VS",mid-24,h/2+8);g.setFont(UiTheme.font(Font.PLAIN,14));g.drawString("最终领地 · "+report.blue().kills()+" 击杀 / "+report.blue().deaths()+" 阵亡",32,124);String detail="最终领地 · "+report.orange().kills()+" 击杀 / "+report.orange().deaths()+" 阵亡";g.drawString(detail,w-32-g.getFontMetrics().stringWidth(detail),124);String outcome=switch(report.outcome()){case "BLUE"->"蓝方胜利";case "ORANGE"->"橙方胜利";case "DRAW"->"平局";case "VOID"->"对局作废";default->report.outcome();};g.setFont(UiTheme.font(Font.BOLD,15));g.drawString(outcome+" · "+ProfilePanel.fit(g,report.reason(),w-180),32,160);g.dispose();}
+}
