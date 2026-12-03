@@ -16,14 +16,14 @@ public final class GameEngine {
     private final List<GameObserver> observers=new ArrayList<>();
     private double simulationTime,nextSample=1;
     private boolean announcedStart;
-    private final Owner[] nodeOwners={Owner.NONE,Owner.NONE,Owner.NONE,Owner.NONE,Owner.NONE};
+    private final Map<Position,Owner> nodeOwners=new HashMap<>();
+    private final MapDefinition definition;
+    public MapDefinition definition(){return definition;}
     public GameEngine() {this(new Random());}
-    public GameEngine(Random random) {
-        energy=new EnergyManager(random);
-        initialize(blue); initialize(orange);
-        for(int y=16;y<24;y++) {
-            map.setObstacle(new Position(28,y)); map.setObstacle(new Position(31,y));
-        }
+    public GameEngine(Random random) {this(random,MapDefinition.fixed());}
+    public GameEngine(Random random,MapDefinition definition) {
+        this.definition=Objects.requireNonNull(definition);energy=new EnergyManager(random,definition.nodes());
+        initialize(blue);initialize(orange);for(Position p:definition.obstacles())map.setObstacle(p);
     }
     private void initialize(Player p) {
         for(int y=p.position().y()-2;y<=p.position().y()+2;y++)
@@ -138,7 +138,7 @@ public final class GameEngine {
         }
         for(int i=0;i<energy.nodes().size();i++){
             Owner current=map.ownerAt(energy.nodes().get(i).position());
-            if(current!=nodeOwners[i]){event(current,"NODE","能源节点 "+(i+1)+" 归属变更");nodeOwners[i]=current;}
+            Position nodePosition=energy.nodes().get(i).position();if(current!=nodeOwners.getOrDefault(nodePosition,Owner.NONE)){event(current,"NODE","能源节点 "+(i+1)+" 归属变更");nodeOwners.put(nodePosition,current);}
         }
         if(share(Owner.BLUE)>=0.70 || share(Owner.ORANGE)>=0.70) finish();
     }

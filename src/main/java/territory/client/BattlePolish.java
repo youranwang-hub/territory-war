@@ -67,16 +67,17 @@ final class BattlePolish {
     private void add(Flash f){if(flashes.size()>=6000)flashes.removeFirst();flashes.add(f);}
     void paint(Graphics2D g,long now){
         flashes.removeIf(f->(now-f.start())/1e9>1.1+f.delay());
+        boolean rippleBlue=previous!=null&&territory.account.ShopCatalog.slot(previous.blueStyle(),2).equals("capture_ripple"),rippleOrange=previous!=null&&territory.account.ShopCatalog.slot(previous.orangeStyle(),2).equals("capture_ripple"),shardsBlue=previous!=null&&territory.account.ShopCatalog.slot(previous.blueStyle(),3).equals("kill_shards"),shardsOrange=previous!=null&&territory.account.ShopCatalog.slot(previous.orangeStyle(),3).equals("kill_shards");
         for(Flash f:flashes){double t=(now-f.start())/1e9-f.delay();if(t<0)continue;double fade=Math.max(0,1-t/.85);if(fade<=0)continue;
             Color c=f.owner()==1?UiTheme.BLUE:UiTheme.ORANGE;g.setColor(new Color(c.getRed(),c.getGreen(),c.getBlue(),(int)(130*fade)));g.setStroke(new BasicStroke(.09f));
             double x=f.x()+.5,y=f.y()+.5;
             switch(f.kind()){
-                case 0->g.fill(new Rectangle2D.Double(f.x(),f.y(),1,1));
+                case 0->{g.fill(new Rectangle2D.Double(f.x(),f.y(),1,1));if((f.owner()==1?rippleBlue:rippleOrange)&&((int)f.x()%4==0)&&((int)f.y()%4==0)){double r=.5+t;g.draw(new Ellipse2D.Double(x-r,y-r,2*r,2*r));}}
                 case 1->g.draw(new Rectangle2D.Double(f.x()+t*.3,f.y()+t*.3,1-t*.6,1-t*.6));
                 case 3->{g.setFont(UiTheme.font(Font.BOLD,1).deriveFont(.9f));g.drawString(f.text(),(float)x,(float)(y-t*2));}
                 case 7->{double r=Math.max(.05,.8-t);g.draw(new Rectangle2D.Double(x-r,y-r,r*2,r*2));}
                 case 5->{g.setColor(new Color(120,200,245,(int)(160*fade)));for(int k=0;k<6;k++){double a=k*Math.PI/3,px=x+Math.cos(a)*(1+t*2),py=y+Math.sin(a)*(1+t*2);Path2D ice=new Path2D.Double();ice.moveTo(px,py-.3);ice.lineTo(px+.2,py);ice.lineTo(px,py+.3);ice.lineTo(px-.2,py);ice.closePath();g.draw(ice);}}
-                case 4->{for(int i=0;i<8;i++){double a=i*Math.PI/4;g.fill(new Rectangle2D.Double(x+Math.cos(a)*t*3,y+Math.sin(a)*t*3,.22,.22));}}
+                case 4->{for(int i=0;i<8;i++){double a=i*Math.PI/4;if((f.owner()==1?shardsBlue:shardsOrange)){double px=x+Math.cos(a)*t*3,py=y+Math.sin(a)*t*3;Path2D shard=new Path2D.Double();shard.moveTo(px,py-.22);shard.lineTo(px+.16,py+.16);shard.lineTo(px-.16,py+.16);shard.closePath();g.fill(shard);}else g.fill(new Rectangle2D.Double(x+Math.cos(a)*t*3,y+Math.sin(a)*t*3,.22,.22));}}
                 default->{if(f.kind()==5)g.setColor(new Color(120,200,245,(int)(160*fade)));if(f.kind()==6)g.setColor(new Color(245,197,66,(int)(160*fade)));double r=.5+t*2;g.draw(new Ellipse2D.Double(x-r,y-r,r*2,r*2));}
             }
         }

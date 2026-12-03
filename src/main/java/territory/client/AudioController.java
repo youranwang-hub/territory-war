@@ -16,7 +16,7 @@ public final class AudioController implements AutoCloseable {
     private volatile boolean closed,musicEnabled,effectsEnabled=true;
     private volatile double volume=.3;
     private Snapshot previous;
-    public AudioController(Consumer<String> status){this.status=status;submit(()->{for(String name:new String[]{"capture","death","skill","energy","finish","countdown","click","victory","defeat"})cache.put(name,open(tone(name)));});}
+    public AudioController(Consumer<String> status){this.status=status;submit(()->{for(String name:new String[]{"capture","death","skill","energy","finish","countdown","click","victory","defeat","level","purchase","equip"})cache.put(name,open(tone(name)));});}
     public static byte[] pcm(boolean melody){
         int rate=22050,length=melody?rate*8:rate/5;byte[] bytes=new byte[length*2];double[] notes={261.63,329.63,392,523.25,440,392,329.63,293.66,261.63,392,440,523.25,587.33,523.25,392,329.63};
         for(int i=0;i<length;i++){
@@ -31,6 +31,8 @@ public final class AudioController implements AutoCloseable {
         byte[] bytes=pcm(true);AudioFormat format=new AudioFormat(22050,16,1,true,false);
         try(AudioInputStream in=new AudioInputStream(new ByteArrayInputStream(bytes),format,bytes.length/2)){AudioSystem.write(in,AudioFileFormat.Type.WAVE,file);}
     }
+    public void shopFeedback(boolean purchase){play(purchase?"purchase":"equip");}
+    public void levelUp(){play("level");}
     public void clicks(java.awt.Container root){for(java.awt.Component c:root.getComponents()){if(c instanceof javax.swing.JButton b)b.addActionListener(e->play("click"));if(c instanceof java.awt.Container child)clicks(child);}}
     public void music(boolean enabled){musicEnabled=enabled;submit(()->{
         if(music!=null){music.stop();music.close();music=null;}
@@ -38,7 +40,7 @@ public final class AudioController implements AutoCloseable {
     });}
     public void effects(boolean enabled){effectsEnabled=enabled;}
     public void effectsVolume(double value){effectsVolume=Math.max(0,Math.min(1,value));submit(()->cache.values().forEach(this::gain));}
-    private static byte[] tone(String name){byte[] bytes=pcm(false);double frequency=switch(name){case "victory"->980;case "defeat"->240;case "capture"->880;case "death"->180;case "energy"->1100;case "finish"->520;case "countdown"->440;default->700;};for(int i=0;i<bytes.length/2;i++){double t=i/22050.0;short sample=(short)(6000*Math.sin(2*Math.PI*(frequency+frequency*t)*t)*Math.exp(-18*t));bytes[i*2]=(byte)sample;bytes[i*2+1]=(byte)(sample>>8);}return bytes;}
+    private static byte[] tone(String name){byte[] bytes=pcm(false);double frequency=switch(name){case "purchase"->1040;case "equip"->780;case "level"->1320;case "victory"->980;case "defeat"->240;case "capture"->880;case "death"->180;case "energy"->1100;case "finish"->520;case "countdown"->440;default->700;};for(int i=0;i<bytes.length/2;i++){double t=i/22050.0;short sample=(short)(6000*Math.sin(2*Math.PI*(frequency+frequency*t)*t)*Math.exp(-18*t));bytes[i*2]=(byte)sample;bytes[i*2+1]=(byte)(sample>>8);}return bytes;}
     private void play(String name){if(!effectsEnabled)return;submit(()->{Clip c=cache.get(name);if(c!=null){c.stop();c.setFramePosition(0);gain(c);c.start();}});}
     public void volume(double value){volume=Math.max(0,Math.min(1,value));submit(()->{gain(music);gain(effect);});}
     private Clip open(byte[] bytes)throws LineUnavailableException{

@@ -2,7 +2,6 @@
 /build/
 /target/
 /output/
-/docs/CLEANUP-PLAN.md
 
 # Local course requirements and original report template
 /Class+Project.pdf
@@ -35,3 +34,13 @@ node_modules/
 ~$*
 .DS_Store
 Thumbs.db
+
+# Local logs and sensitive machine-specific configuration
+*.log
+*.db-journal
+/data/*.sqlite
+/data/*.sqlite3
+/.env
+/.env.*
+!/.env.example
+!/.env.sample

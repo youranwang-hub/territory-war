@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 
 /** TCP rooms with one authoritative simulation scheduler and bounded outbound queues. */
 public final class GameServer implements AutoCloseable {
-    public static final String VERSION="TERRITORY/7";
+    public static final String VERSION="TERRITORY/10";
     private final ServerSocket listener;
     private final Map<String,Room> rooms=new HashMap<>();
     private final Set<Socket> sockets=ConcurrentHashMap.newKeySet();
@@ -49,7 +49,7 @@ public final class GameServer implements AutoCloseable {
             DataOutputStream out=new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
             if(!VERSION.equals(in.readUTF())){out.writeUTF("ERROR 协议版本不同，请更新客户端");out.flush();return;}
             String request=in.readUTF();
-            if(Set.of("REGISTER","LOGIN","DASHBOARD","TITLE","LOGOUT","REPORT").contains(request)){
+            if(Set.of("REGISTER","LOGIN","DASHBOARD","TITLE","LOGOUT","REPORT","BUY","EQUIP").contains(request)){
                 accountRequest(request,in,out);return;
             }
             User user;
@@ -80,7 +80,7 @@ public final class GameServer implements AutoCloseable {
                     int seat=resuming?room.resumeSeat(user.id()):room.peers[0]==null?0:1;
                     if(seat<0){out.writeUTF("ERROR 对局已结束或没有可恢复席位");out.flush();return;}
                     out.writeUTF("OK");out.writeUTF(room.code);out.writeInt(seat);out.flush();
-                    peer=new Peer(socket,out,room,seat,user,display);Profile info=accounts.repository().profile(user.id());peer.rank=info.rank();peer.rating=info.rating();room.peers[seat]=peer;activeUsers.put(user.id(),peer);
+                    peer=new Peer(socket,out,room,seat,user,display);Profile info=accounts.repository().profile(user.id());peer.style=accounts.repository().shop(user.id()).equipped();peer.rank=info.rank();peer.rating=info.rating();room.peers[seat]=peer;activeUsers.put(user.id(),peer);
                     if(resuming){peer.ready=true;room.disconnected[seat]=false;if(!room.disconnected[0]&&!room.disconnected[1]){room.status="RUNNING";room.disconnectAt=0;room.disconnectDeadline=0;room.last=System.nanoTime();}}
                 }
             }
@@ -91,6 +91,7 @@ public final class GameServer implements AutoCloseable {
                     if(command.startsWith("ROUND ")){String[] envelope=command.split(" ",3);if(envelope.length!=3)throw new IOException("Invalid round command");if(!envelope[1].equals(peer.room.matchId))continue;command=envelope[2];}
                     else if(!command.equals("LEAVE")&&!command.equals("PING")&&!peer.initialMatch.equals(peer.room.matchId))continue;
                     if(command.equals("LEAVE")){peer.departing=true;return;}
+                    else if(command.startsWith("MAP ")){if(peer.seat==0&&!peer.room.ranked&&peer.room.status.equals("WAITING")&&!peer.ready&&(peer.room.peers[1]==null||!peer.room.peers[1].ready)){String[] parts=command.split(" ");try{boolean random=parts.length==3&&parts[1].equals("RANDOM");if(!random&&!command.equals("MAP FIXED"))throw new IllegalArgumentException();MapDefinition layout=random?MapGenerator.generate(Long.parseLong(parts[2])):MapDefinition.fixed();peer.room.randomMap=random;peer.room.engine=new GameEngine(new Random(),layout);peer.room.collector=new BattleCollector();peer.room.engine.addObserver(peer.room.collector);}catch(IllegalArgumentException invalid){peer.room.notice="地图配置无效";}}}
                     else if(command.startsWith("CANCEL_REMATCH ")){if(!peer.room.ranked&&peer.room.status.equals("FINISHED")&&command.substring(15).equals(peer.room.matchId))peer.rematch=false;}
                     else if(command.startsWith("REMATCH ")){if(!peer.room.ranked&&peer.room.status.equals("FINISHED")&&command.substring(8).equals(peer.room.matchId))peer.rematch=true;}
                     else if(command.equals("READY") && peer.room.status.equals("WAITING"))peer.ready=true;
@@ -133,9 +134,11 @@ public final class GameServer implements AutoCloseable {
             }else{
                 String token=in.readUTF();User user=accounts.require(token);
                 if(request.equals("DASHBOARD")){
-                    Dashboard dashboard=new Dashboard(accounts.repository().profile(user.id()),accounts.repository().history(user.id()),accounts.repository().leaderboard());
+                    Dashboard dashboard=new Dashboard(accounts.repository().profile(user.id()),accounts.repository().history(user.id()),accounts.repository().leaderboard(),accounts.repository().shop(user.id()));
                     out.writeUTF("OK");AccountWire.write(out,dashboard);
-                }else if(request.equals("REPORT")){MatchReport report=accounts.repository().report(user.id(),in.readUTF());out.writeUTF("OK");ReportWire.write(out,report);}
+                }else if(request.equals("BUY")){accounts.repository().purchase(user.id(),in.readUTF(),in.readUTF());out.writeUTF("OK");}
+                else if(request.equals("EQUIP")){String category=in.readUTF(),item=in.readUTF();Peer active=activeUsers.get(user.id());if(active!=null&&!active.socket.isClosed()){synchronized(active.room){if(active.room.ended==0)throw new IllegalArgumentException("请在对局结束或离开房间后装备");active.room.cosmeticChanges++;}try{accounts.repository().equipCosmetic(user.id(),category,item);String style=accounts.repository().shop(user.id()).equipped();synchronized(active.room){active.style=style;}}finally{synchronized(active.room){active.room.cosmeticChanges--;}}}else{ synchronized(rooms){for(Room room:rooms.values())synchronized(room){if(room.ended==0&&room.started)for(Peer member:room.peers)if(member!=null&&member.user.id()==user.id())throw new IllegalArgumentException("重连中的对局不能更换装备");}}accounts.repository().equipCosmetic(user.id(),category,item);}out.writeUTF("OK");}
+                else if(request.equals("REPORT")){MatchReport report=accounts.repository().report(user.id(),in.readUTF());out.writeUTF("OK");ReportWire.write(out,report);}
                 else if(request.equals("TITLE")){accounts.repository().selectTitle(user.id(),in.readUTF());out.writeUTF("OK");}
                 else{accounts.logout(token);out.writeUTF("OK");}
             }
@@ -153,6 +156,7 @@ public final class GameServer implements AutoCloseable {
         }
     }
     private final class Room {
+        boolean randomMap;int cosmeticChanges;
         final String code;final Peer[] peers=new Peer[2];GameEngine engine=new GameEngine();
         BattleCollector collector=new BattleCollector();
         String matchId=UUID.randomUUID().toString();final boolean ranked;
@@ -161,7 +165,7 @@ public final class GameServer implements AutoCloseable {
         long last=System.nanoTime(), countdown,created=last,disconnectAt,disconnectDeadline;
         volatile long ended;
         boolean started,saved;String outcome="",saveNotice="";
-        Room(String code,boolean ranked){this.code=code;this.ranked=ranked;engine.addObserver(collector);}
+        Room(String code,boolean ranked){this.code=code;this.ranked=ranked;randomMap=ranked;if(ranked)engine=new GameEngine(new Random(),MapGenerator.generate(new Random().nextLong()));engine.addObserver(collector);}
         synchronized boolean canMatch(){return !full()&&status.equals("WAITING")&&peers[0]!=null&&!peers[0].socket.isClosed();}
         synchronized boolean full(){return peers[0]!=null&&peers[1]!=null || ended!=0;}
         synchronized int resumeSeat(long id){
@@ -182,19 +186,20 @@ public final class GameServer implements AutoCloseable {
             }
         }
         synchronized void abort(String reason){complete(reason,MatchResult.Outcome.VOID);}
-        synchronized void complete(String reason,MatchResult.Outcome outcome){
+        synchronized void complete(String reason,MatchResult.Outcome outcome){complete(reason,outcome,outcome==MatchResult.Outcome.VOID?MatchResult.EndCode.VOID:MatchResult.EndCode.FORFEIT);}
+        synchronized void complete(String reason,MatchResult.Outcome outcome,MatchResult.EndCode endCode){
             if(ended!=0)return;
             status="FINISHED";this.outcome=outcome.name();notice=reason;ended=System.nanoTime();
             if(!started)return;
             MatchResult result=new MatchResult(matchId,peers[0].user.id(),peers[1].user.id(),ranked,outcome,reason,Instant.now().toString(),
-                180-engine.remaining(),(int)engine.map().cells().stream().filter(engine.map()::passable).count(),stats(engine.blue()),stats(engine.orange()));
+                180-engine.remaining(),(int)engine.map().cells().stream().filter(engine.map()::passable).count(),stats(engine.blue()),stats(engine.orange()),endCode);
             collector.onSample(180-engine.remaining(),result.blue().area(),result.orange().area());
             collector.onEvent(180-engine.remaining(),Owner.NONE,"RESULT",reason);
-            BattleAnalysis analysis=collector.snapshot(result.playable());
+            BattleAnalysis analysis=collector.snapshot(result.playable());MapDefinition mapDefinition=engine.definition();
             saveNotice=" · 战绩保存中";
             persistence.execute(()->{
                 for(int attempt=0;attempt<3;attempt++){
-                    try{accounts.repository().saveMatch(result,analysis);synchronized(this){saved=true;saveNotice=ranked?" · 竞技战绩已保存":" · 战绩已保存（好友局不计积分）";}return;}
+                    try{accounts.repository().saveMatch(result,analysis,mapDefinition);synchronized(this){saved=true;saveNotice=ranked?" · 竞技战绩已保存":" · 战绩已保存（好友局不计积分）";}return;}
                     catch(SQLException e){System.err.println("Settlement failed for "+matchId+": "+e.getMessage());
                         try{Thread.sleep(200L*(attempt+1));}catch(InterruptedException interrupted){Thread.currentThread().interrupt();break;}}
                 }
@@ -203,10 +208,10 @@ public final class GameServer implements AutoCloseable {
         }
         MatchResult.Stats stats(Player p){return new MatchResult.Stats(engine.map().count(p.owner()),p.deaths(),p.kills(),p.captures(),p.casts());}
         synchronized boolean expired(){return ended!=0 && (ranked||disconnected[0]||disconnected[1])&&System.nanoTime()-ended>TimeUnit.SECONDS.toNanos(120);}
-        void restart(){engine=new GameEngine();collector=new BattleCollector();engine.addObserver(collector);matchId=UUID.randomUUID().toString();status="WAITING";outcome="";notice="双方再次选技并准备";saveNotice="";saved=false;started=false;ended=0;disconnectAt=0;disconnectDeadline=0;created=last=System.nanoTime();for(Peer p:peers){p.ready=false;p.rematch=false;p.direction=null;Arrays.fill(p.pendingCast,false);p.snapshots.clear();}}
+        void restart(){engine=new GameEngine(new Random(),randomMap?MapGenerator.generate(new Random().nextLong()):MapDefinition.fixed());collector=new BattleCollector();engine.addObserver(collector);matchId=UUID.randomUUID().toString();status="WAITING";outcome="";notice="双方再次选技并准备";saveNotice="";saved=false;started=false;ended=0;disconnectAt=0;disconnectDeadline=0;created=last=System.nanoTime();for(Peer p:peers){p.ready=false;p.rematch=false;p.direction=null;Arrays.fill(p.pendingCast,false);p.snapshots.clear();}}
 
         synchronized void tick() {
-            if(!ranked&&ended!=0&&saved&&!disconnected[0]&&!disconnected[1]&&peers[0]!=null&&peers[1]!=null&&peers[0].rematch&&peers[1].rematch)restart();
+            if(!ranked&&ended!=0&&saved&&cosmeticChanges==0&&!disconnected[0]&&!disconnected[1]&&peers[0]!=null&&peers[1]!=null&&peers[0].rematch&&peers[1].rematch)restart();
             long now=System.nanoTime();double delta=(now-last)/1e9;last=now;
             if(ended==0&&disconnectAt!=0&&now>=disconnectDeadline){
                 if(disconnected[0]&&disconnected[1])complete("双方断线，本局作废",MatchResult.Outcome.VOID);
@@ -230,13 +235,14 @@ public final class GameServer implements AutoCloseable {
                 engine.update(delta);notice=engine.message();
                 if(engine.finished()){
                     int blue=engine.map().count(Owner.BLUE),orange=engine.map().count(Owner.ORANGE);
-                    complete(engine.message(),blue==orange?MatchResult.Outcome.DRAW:blue>orange?MatchResult.Outcome.BLUE:MatchResult.Outcome.ORANGE);
+                    complete(engine.message(),blue==orange?MatchResult.Outcome.DRAW:blue>orange?MatchResult.Outcome.BLUE:MatchResult.Outcome.ORANGE,MatchResult.EndCode.NORMAL);
                 }
             }
             if(status.equals("WAITING"))notice="等待双方准备 · 蓝方 "+ready(0)+" / 橙方 "+ready(1);
             if(ended==0 && now-created>TimeUnit.MINUTES.toNanos(10))abort("房间超时关闭");
             Snapshot snapshot=Snapshot.from(code,status,notice+saveNotice,engine).namedPlayers(
                 peers[0]==null?"等待蓝方":peers[0].display,peers[1]==null?"等待橙方":peers[1].display).lifecycle(matchId,ranked,outcome,status.equals("COUNTDOWN")?(int)Math.max(1,3-(now-countdown)/1_000_000_000L):0,peers[0]==null?"":peers[0].rank,peers[0]==null?0:peers[0].rating,peers[1]==null?"":peers[1].rank,peers[1]==null?0:peers[1].rating).readiness((peers[0]!=null&&peers[0].rematch?1:0)|(peers[1]!=null&&peers[1].rematch?2:0),(peers[0]!=null&&!disconnected[0]?1:0)|(peers[1]!=null&&!disconnected[1]?2:0));
+            snapshot=snapshot.cosmetics(peers[0]==null?ShopCatalog.defaults():peers[0].style,peers[1]==null?ShopCatalog.defaults():peers[1].style);
             for(Peer p:peers) if(p!=null) p.offer(snapshot);
             if(expired()) for(Peer p:peers)if(p!=null)p.close();
         }
@@ -246,6 +252,7 @@ public final class GameServer implements AutoCloseable {
         final Socket socket;final DataOutputStream out;final Room room;final int seat;
         final User user;final String display;final String initialMatch;
         final BlockingQueue<Snapshot> snapshots=new ArrayBlockingQueue<>(1);
+        String style=ShopCatalog.defaults();
         boolean ready,rematch;String rank="";int rating;Direction direction;
         boolean departing;
         final boolean[] pendingCast=new boolean[3];

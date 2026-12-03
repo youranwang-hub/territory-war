@@ -7,10 +7,12 @@ import java.util.*;
 /** Immutable wire/view model; no executable objects are deserialized. */
 public record Snapshot(String room, String status, String message, double remaining,
                        java.util.List<Cell> cells, java.util.List<Node> nodes, java.util.List<Position> supplies, Pawn blue, Pawn orange,
-                       String blueName,String orangeName,String matchId,boolean ranked,String outcome,int countdown,String blueRank,int blueRating,String orangeRank,int orangeRating,int rematchMask,int onlineMask) {
-    public Snapshot(String room,String status,String message,double remaining,java.util.List<Cell> cells,java.util.List<Node> nodes,java.util.List<Position> supplies,Pawn blue,Pawn orange,String blueName,String orangeName){this(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,"",false,"",0,"",0,"",0,0,3);}
-    public Snapshot lifecycle(String id,boolean ranked,String outcome,int countdown,String br,int be,String or,int oe){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,id,ranked,outcome,countdown,br,be,or,oe,rematchMask,onlineMask);}
-    public Snapshot readiness(int ready,int online){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,matchId,ranked,outcome,countdown,blueRank,blueRating,orangeRank,orangeRating,ready,online);}
+                       String blueName,String orangeName,String matchId,boolean ranked,String outcome,int countdown,String blueRank,int blueRating,String orangeRank,int orangeRating,int rematchMask,int onlineMask,String mapData,String blueStyle,String orangeStyle) {
+    public Snapshot(String room,String status,String message,double remaining,java.util.List<Cell> cells,java.util.List<Node> nodes,java.util.List<Position> supplies,Pawn blue,Pawn orange,String blueName,String orangeName){this(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,"",false,"",0,"",0,"",0,0,3,"",territory.account.ShopCatalog.defaults(),territory.account.ShopCatalog.defaults());}
+    public Snapshot lifecycle(String id,boolean ranked,String outcome,int countdown,String br,int be,String or,int oe){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,id,ranked,outcome,countdown,br,be,or,oe,rematchMask,onlineMask,mapData,blueStyle,orangeStyle);}
+    public Snapshot readiness(int ready,int online){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,matchId,ranked,outcome,countdown,blueRank,blueRating,orangeRank,orangeRating,ready,online,mapData,blueStyle,orangeStyle);}
+    public Snapshot terrain(String data){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,matchId,ranked,outcome,countdown,blueRank,blueRating,orangeRank,orangeRating,rematchMask,onlineMask,data,blueStyle,orangeStyle);}
+    public Snapshot cosmetics(String blue,String orange){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,this.blue,this.orange,blueName,orangeName,matchId,ranked,outcome,countdown,blueRank,blueRating,orangeRank,orangeRating,rematchMask,onlineMask,mapData,blue,orange);}
     public record Cell(int owner,int core,boolean obstacle) { }
     public record Node(int x,int y,int yield) { }
     public record Ability(int type,double cost,double cooldown) { }
@@ -29,15 +31,15 @@ public record Snapshot(String room, String status, String message, double remain
             game.map().coreAt(p).ordinal(),!game.map().passable(p)));
         var nodes=game.energy().nodes().stream().map(n->new Node(n.position().x(),n.position().y(),n.yield())).toList();
         return new Snapshot(room,status,message,game.remaining(),List.copyOf(cells),nodes,List.copyOf(game.energy().supplies()),
-            pawn(game.blue(),game,!status.equals("WAITING")),pawn(game.orange(),game,!status.equals("WAITING")),"蓝方","橙方");
+            pawn(game.blue(),game,!status.equals("WAITING")),pawn(game.orange(),game,!status.equals("WAITING")),"蓝方","橙方").terrain(game.definition().encode());
     }
-    public Snapshot namedPlayers(String blueName,String orangeName){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName);}
+    public Snapshot namedPlayers(String blueName,String orangeName){return new Snapshot(room,status,message,remaining,cells,nodes,supplies,blue,orange,blueName,orangeName,matchId,ranked,outcome,countdown,blueRank,blueRating,orangeRank,orangeRating,rematchMask,onlineMask,mapData,blueStyle,orangeStyle);}
     public void write(DataOutputStream out) throws IOException {
         out.writeUTF(room);out.writeUTF(status);out.writeUTF(message);out.writeDouble(remaining);
         for(Cell c:cells) {out.writeByte(c.owner());out.writeByte(c.core());out.writeBoolean(c.obstacle());}
         out.writeInt(nodes.size());for(Node n:nodes){out.writeInt(n.x());out.writeInt(n.y());out.writeInt(n.yield());}
         out.writeInt(supplies.size());for(Position p:supplies){out.writeInt(p.x());out.writeInt(p.y());}
-        writePawn(out,blue);writePawn(out,orange);out.writeUTF(blueName);out.writeUTF(orangeName);out.writeUTF(matchId);out.writeBoolean(ranked);out.writeUTF(outcome);out.writeInt(countdown);out.writeUTF(blueRank);out.writeInt(blueRating);out.writeUTF(orangeRank);out.writeInt(orangeRating);out.writeInt(rematchMask);out.writeInt(onlineMask);out.flush();
+        writePawn(out,blue);writePawn(out,orange);out.writeUTF(blueName);out.writeUTF(orangeName);out.writeUTF(matchId);out.writeBoolean(ranked);out.writeUTF(outcome);out.writeInt(countdown);out.writeUTF(blueRank);out.writeInt(blueRating);out.writeUTF(orangeRank);out.writeInt(orangeRating);out.writeInt(rematchMask);out.writeInt(onlineMask);out.writeUTF(mapData);out.writeUTF(blueStyle);out.writeUTF(orangeStyle);out.flush();
     }
     private static void writePawn(DataOutputStream out,Pawn p) throws IOException {
         out.writeInt(p.x());out.writeInt(p.y());out.writeByte(p.direction());out.writeInt(p.deaths());out.writeBoolean(p.shield());
@@ -58,7 +60,7 @@ public record Snapshot(String room, String status, String message, double remain
         for(int i=0;i<size;i++)nodes.add(new Node(bounded(in.readInt(),0,59),bounded(in.readInt(),0,39),bounded(in.readInt(),1,2)));
         size=bounded(in.readInt(),0,2);var supplies=new ArrayList<Position>();
         for(int i=0;i<size;i++)supplies.add(new Position(bounded(in.readInt(),0,59),bounded(in.readInt(),0,39)));
-        return new Snapshot(room,status,message,remaining,List.copyOf(cells),List.copyOf(nodes),List.copyOf(supplies),readPawn(in),readPawn(in),in.readUTF(),in.readUTF(),in.readUTF(),in.readBoolean(),in.readUTF(),in.readInt(),in.readUTF(),in.readInt(),in.readUTF(),in.readInt(),in.readInt(),in.readInt());
+        return new Snapshot(room,status,message,remaining,List.copyOf(cells),List.copyOf(nodes),List.copyOf(supplies),readPawn(in),readPawn(in),in.readUTF(),in.readUTF(),in.readUTF(),in.readBoolean(),in.readUTF(),in.readInt(),in.readUTF(),in.readInt(),in.readUTF(),in.readInt(),in.readInt(),in.readInt(),in.readUTF(),in.readUTF(),in.readUTF());
     }
     private static Pawn readPawn(DataInputStream in) throws IOException {
         int x=in.readInt(),y=in.readInt(),direction=in.readUnsignedByte(),deaths=in.readInt();boolean shield=in.readBoolean();

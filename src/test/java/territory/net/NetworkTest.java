@@ -36,6 +36,7 @@ public final class NetworkTest {
                 var b=new LinkedBlockingQueue<Snapshot>();var o=new LinkedBlockingQueue<Snapshot>();var other=new LinkedBlockingQueue<Snapshot>();
                 blue.start(b::offer,s->{});orange.start(o::offer,s->{});isolated.start(other::offer,s->{});
                 Snapshot waiting=await(b,s->s.status().equals("WAITING")&&s.orangeName().equals("TestOrange"));
+                blue.send("MAP RANDOM 42");Snapshot configured=await(b,s->s.status().equals("WAITING")&&s.mapData().equals(territory.core.MapGenerator.generate(42).encode()));Snapshot otherMap=await(o,s->s.mapData().equals(configured.mapData()));check(configured.cells().equals(otherMap.cells()),"Both clients share configured random map");orange.send("MAP FIXED");blue.send("MAP FIXED");await(b,s->s.mapData().equals(territory.core.MapDefinition.fixed().encode()));
                 check(waiting.blue().x()==5&&waiting.orange().x()==54,"Waiting room does not simulate");
                 check(waiting.blueName().equals("TestBlue")&&waiting.orangeName().equals("TestOrange"),"Server identity appears in snapshots");
                 blue.send("LOADOUT HASTE OVERLOAD");blue.send("READY");blue.send("LOADOUT FROST RETREAT");blue.send("CAST 0");
@@ -83,7 +84,7 @@ public final class NetworkTest {
                     rankedBlue.start(rb::offer,s->{});rankedOrange.start(ro::offer,s->{});
                     rankedBlue.send("READY");rankedOrange.send("READY");
                     Snapshot started=await(rb,s->s.status().equals("RUNNING"));
-                    check(started.blueName().contains("初战告捷"),"Selected title appears in next room");
+                    check(!territory.core.MapDefinition.decode(started.mapData()).version().equals("fixed-1"),"Ranked random map");check(started.blueName().contains("初战告捷"),"Selected title appears in next room");
                     rankedOrange.close();await(rb,s->s.status().equals("FINISHED")&&s.message().contains("已保存"));
                     saved=account.dashboard(blueLogin.token());
                     check(saved.profile().rating()==1216&&account.dashboard(orangeLogin.token()).profile().rating()==1184,"Ranked disconnect settles Elo on server");

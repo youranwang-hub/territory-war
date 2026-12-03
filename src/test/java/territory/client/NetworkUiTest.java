@@ -38,7 +38,7 @@ public final class NetworkUiTest {
             await(()->find(app[0],"开始竞技匹配",false)!=null&&((JButton)find(app[0],"开始竞技匹配",false)).isEnabled());
             SwingUtilities.invokeAndWait(()->{capture(app[0],"ui-live-lobby");press(app[0],"创建好友房间");});
             await(()->((JButton)find(app[0],"锁定技能 · 准备出发",false)).isEnabled()&&find(app[0],"preparation",true).isVisible());
-            AtomicReference<String> room=new AtomicReference<>();SwingUtilities.invokeAndWait(()->{room.set(((JTextField)find(app[0],"roomCode",true)).getText());capture(app[0],"ui-live-preparation");});
+            AtomicReference<String> room=new AtomicReference<>();SwingUtilities.invokeAndWait(()->{room.set(((JTextField)find(app[0],"roomCode",true)).getText());press(app[0],"地图设置 ›");((JComboBox<?>)find(app[0],"mapMode",true)).setSelectedIndex(1);text(app[0],"mapSeed","42");press(app[0],"应用地图");});await(()->((JLabel)find(app[0],"mapMetadata",true)).getText().contains("Seed 42"));SwingUtilities.invokeAndWait(()->capture(app[0],"ui-live-preparation"));
             AccountClient account=new AccountClient("127.0.0.1",server.port());char[] password="UI-test-password-123".toCharArray();account.register("OrangePilot",password);var login=account.login("OrangePilot",password);java.util.Arrays.fill(password,'\0');
             try(GameConnection opponent=new GameConnection("127.0.0.1",server.port(),"JOIN "+room.get(),login.token())){
                 AtomicReference<String> state=new AtomicReference<>("");opponent.start(s->state.set(s.status()),message->{});opponent.send("READY");
@@ -52,7 +52,7 @@ public final class NetworkUiTest {
             }
             var blueSession=account.login("ColorPilot","UI-test-password-123".toCharArray());
             long settledDeadline=System.nanoTime()+8_000_000_000L;while(account.dashboard(blueSession.token()).history().isEmpty()&&System.nanoTime()<settledDeadline)Thread.sleep(50);
-            SwingUtilities.invokeAndWait(()->press(app[0],"刷新资料"));await(()->app[0].analysis.report()!=null);
+            var earned=account.dashboard(blueSession.token());if(earned.profile().coins()<=0||earned.profile().totalExp()<=0||earned.history().get(0).reward().coins()<=0)throw new AssertionError("Authoritative economy dashboard/reward wire");SwingUtilities.invokeAndWait(()->press(app[0],"刷新资料"));await(()->app[0].analysis.report()!=null);
             SwingUtilities.invokeAndWait(()->{app[0].tabs.setSelectedIndex(2);app[0].profiles.historyList.setSelectedIndex(0);app[0].profiles.historyList.getActionMap().get("report").actionPerformed(new java.awt.event.ActionEvent(app[0],0,"report"));});await(()->app[0].tabs.getSelectedIndex()==5);
             await(()->{JButton exit=(JButton)find(app[0],"退出账号",false);if(!exit.isEnabled())return false;exit.doClick(0);return true;});
             await(()->((JButton)find(app[0],"登录",false)).isEnabled()&&find(app[0],"登录并开始匹配",false)!=null);

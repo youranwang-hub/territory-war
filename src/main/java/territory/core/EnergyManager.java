@@ -10,7 +10,8 @@ public final class EnergyManager {
     private final Random random;
     private double spawnClock;
     private final double interval=SkillConfig.value("supply.interval",15);
-    public EnergyManager(Random random){this.random=random;if(interval<=0)throw new IllegalArgumentException("Invalid supply interval");}
+    public EnergyManager(Random random){this(random,MapDefinition.fixed().nodes());}
+    public EnergyManager(Random random,List<Node> layout){nodes.clear();nodes.addAll(layout);this.random=random;if(interval<=0)throw new IllegalArgumentException("Invalid supply interval");}
     public List<Node> nodes(){return List.copyOf(nodes);}
     public Set<Position> supplies(){return Collections.unmodifiableSet(new LinkedHashSet<>(supplies));}
     public double recovery(GameMap map,Player p){

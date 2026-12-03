@@ -28,7 +28,8 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
     private String currentMatch="";private Snapshot finalSnapshot;
     final JTabbedPane tabs=new JTabbedPane();
     final ProfilePanel profiles;
-    private final LoadoutPanel loadout=new LoadoutPanel("选择技能");
+    private final MapPanel mapPanel=new MapPanel(command->{if(this.connection!=null)this.connection.send(command);});
+    private final LoadoutPanel loadout=new LoadoutPanel("战术装配");
     private GameConnection connection;
     private AccountClient accountClient;
     private AccountClient.Login session;
@@ -40,12 +41,13 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
     private Dashboard dashboard;
     private final GrowthFeedback growth=new GrowthFeedback(this::repaint);
     @Override protected void paintChildren(Graphics graphics){super.paintChildren(graphics);if(!shownPlay.equals("RESULT"))growth.paint((Graphics2D)graphics,getWidth(),getHeight());}
+    final ShopPanel shop=new ShopPanel(this::shopAction);
     final AnalysisPanel analysis=new AnalysisPanel(this::exportReport);
     private final AudioController audio=new AudioController(text->SwingUtilities.invokeLater(()->status.setText(text)));
     private final JPanel authCard=UiTheme.card("欢迎，开拓者"),shell=new JPanel(new CardLayout()),play=new JPanel(new CardLayout()),navigation=new JPanel(new FlowLayout(FlowLayout.LEFT,6,4));
 
     private final java.util.List<JButton> navigationButtons=new ArrayList<>();
-    private final JLabel roomHeading=new JLabel("备战大厅"),seats=new JLabel("等待对手加入"),roomMessage=new JLabel("等待双方准备");
+    final PreparationPanel preparation=new PreparationPanel(loadout,mapPanel,ready);
     private final LobbyPanel lobby;
     private String shownRoot="ENTRY",shownPlay="HOME";
     public NetworkApp(){
@@ -67,14 +69,10 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
         JPanel entry=new JPanel(new BorderLayout(24,0));entry.setBorder(BorderFactory.createEmptyBorder(36,0,36,0));entry.add(new GameArt(),BorderLayout.CENTER);entry.add(authCard,BorderLayout.EAST);shell.add(entry,"ENTRY");
         username.setToolTipText("3–20 位字母、数字或下划线，不区分大小写");password.setToolTipText("8–128 个字符，不保存明文密码");
         lobby=new LobbyPanel(match,create,join,room,this::showLogin,menus::showGuide);play.add(lobby,"HOME");
-        JPanel preparation=new JPanel(new BorderLayout(0,20));preparation.setName("preparation");preparation.setBorder(BorderFactory.createEmptyBorder(24,20,24,20));
-        JPanel intro=new JPanel(new GridLayout(3,1,0,12));intro.setOpaque(false);roomHeading.setFont(UiTheme.font(Font.BOLD,28));intro.add(roomHeading);seats.setFont(UiTheme.font(Font.BOLD,18));intro.add(seats);roomMessage.setForeground(UiTheme.BLUE);intro.add(roomMessage);preparation.add(intro,BorderLayout.NORTH);
-        JPanel preparationBody=new JPanel(new BorderLayout(0,24));preparationBody.setOpaque(false);preparationBody.add(loadout,BorderLayout.NORTH);
-        preparation.add(preparationBody,BorderLayout.CENTER);
-        ready.setText("锁定技能 · 准备出发");ready.setPreferredSize(new Dimension(250,48));JPanel prepActions=new JPanel(new FlowLayout(FlowLayout.RIGHT));prepActions.add(ready);preparation.add(prepActions,BorderLayout.SOUTH);play.add(preparation,"PREP");play.add(view,"BATTLE");play.add(result,"RESULT");result.again.addActionListener(e->{if(finalSnapshot==null||busy)return;if(finalSnapshot.ranked()){result.again.setEnabled(false);}if(finalSnapshot.ranked()){disconnect();connect("MATCH");}else if(connection!=null){connection.send((result.ownReady()?"CANCEL_REMATCH ":"REMATCH ")+currentMatch);status.setText("等待双方返回原房间");}});result.home.addActionListener(e->{disconnect();showPlay("HOME");tabs.setSelectedIndex(0);});result.review.addActionListener(e->{if(analysis.report()!=null&&analysis.report().id().equals(result.matchId()))tabs.setSelectedComponent(analysis);else{reviewRequested=true;if(!busy)loadReport(result.matchId());}});
-        tabs.putClientProperty("navigation.hidden",true);tabs.addTab("开始游戏",play);profiles=new ProfilePanel(tabs,this::selectTitle,this::loadReport,this::exportHistory,this::readLocal);tabs.addTab("对局分析",analysis);
+        play.add(preparation,"PREP");play.add(view,"BATTLE");play.add(result,"RESULT");result.again.addActionListener(e->{if(finalSnapshot==null||busy)return;if(finalSnapshot.ranked()){result.again.setEnabled(false);}if(finalSnapshot.ranked()){disconnect();connect("MATCH");}else if(connection!=null){connection.send((result.ownReady()?"CANCEL_REMATCH ":"REMATCH ")+currentMatch);status.setText("等待双方返回原房间");}});result.home.addActionListener(e->{disconnect();showPlay("HOME");tabs.setSelectedIndex(0);});result.review.addActionListener(e->{if(analysis.report()!=null&&analysis.report().id().equals(result.matchId()))tabs.setSelectedComponent(analysis);else{reviewRequested=true;if(!busy)loadReport(result.matchId());}});
+        tabs.putClientProperty("navigation.hidden",true);tabs.addTab("开始游戏",play);profiles=new ProfilePanel(tabs,this::selectTitle,this::loadReport,this::exportHistory,this::readLocal);tabs.addTab("对局分析",analysis);tabs.addTab("商城 / 装备",shop);
         navigation.setLayout(new FlowLayout(FlowLayout.CENTER,8,0));navigation.setPreferredSize(new Dimension(0,52));
-        for(int i=0;i<tabs.getTabCount();i++){final int index=i;JButton nav=new JButton(new String[]{"对战","档案","战绩","排行","收藏","复盘"}[i]);nav.addActionListener(e->tabs.setSelectedIndex(index));nav.putClientProperty("navigation",true);nav.setAlignmentX(0);nav.setMaximumSize(new Dimension(Integer.MAX_VALUE,48));navigationButtons.add(nav);navigation.add(nav);}
+        for(int i=0;i<tabs.getTabCount();i++){final int index=i;JButton nav=new JButton(new String[]{"对战","档案","战绩","排行","收藏","复盘","商城"}[i]);nav.addActionListener(e->tabs.setSelectedIndex(index));nav.putClientProperty("navigation",true);nav.setAlignmentX(0);nav.setMaximumSize(new Dimension(Integer.MAX_VALUE,48));navigationButtons.add(nav);navigation.add(nav);}
         header.links(navigationButtons);analysis.onLoad(id->loadReport(id));analysis.onStart(()->tabs.setSelectedIndex(0));JButton backResult=new JButton("返回本局结算");backResult.addActionListener(e->{tabs.setSelectedIndex(0);showPlay("RESULT");});analysis.add(backResult,BorderLayout.SOUTH);tabs.addChangeListener(e->updateNavigation());
         JPanel gameShell=new JPanel(new BorderLayout(24,0));gameShell.add(tabs,BorderLayout.CENTER);shell.add(gameShell,"GAME");add(shell,BorderLayout.CENTER);
         JPanel bottom=new JPanel(new BorderLayout());bottom.setBorder(BorderFactory.createEmptyBorder());status.setForeground(UiTheme.MUTED);bottom.add(status,BorderLayout.CENTER);
@@ -104,6 +102,7 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
     private void showLogin(){shownRoot="ENTRY";((CardLayout)shell.getLayout()).show(shell,"ENTRY");revalidate();repaint();}
     void previewScreen(){((CardLayout)shell.getLayout()).show(shell,"GAME");shell.revalidate();}
     private void controls(){
+        shop.busy(busy);
         boolean logged=session!=null,connected=connection!=null||reconnecting;
         login.setEnabled(!busy&&!logged);register.setEnabled(!busy&&!logged);logout.setEnabled(!busy&&logged&&!connected);refresh.setEnabled(!busy&&logged);
         host.setEnabled(!busy&&!logged);port.setEnabled(!busy&&!logged);username.setEnabled(!busy&&!logged);password.setEnabled(!busy&&!logged);
@@ -111,7 +110,7 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
         room.setEnabled(!busy&&logged&&!connected);leave.setEnabled(!busy&&connected);
         if(!connected)ready.setEnabled(false);
         identity.setText(logged?session.username():"未登录");
-        accountEntry.setVisible(!logged);refresh.setVisible(false);logout.setVisible(false);identity.setVisible(false);playerEntry.setVisible(logged);playerEntry.setText(logged?(session.username()+" · "+(dashboard==null?"":dashboard.profile().rating()+" ELO")):"");leave.setVisible(connected);
+        accountEntry.setVisible(!logged);refresh.setVisible(false);logout.setVisible(false);identity.setVisible(false);playerEntry.setVisible(logged);playerEntry.setText(logged?(session.username()+" · "+(dashboard==null?"":"Lv."+dashboard.profile().level()+" · "+dashboard.profile().rating()+" ELO")):"");leave.setVisible(connected);
         if(!connected){showPlay("HOME");for(int i=1;i<tabs.getTabCount();i++)tabs.setEnabledAt(i,true);}
         String root=logged||!shownRoot.equals("ENTRY")?"GAME":"ENTRY";if(!shownRoot.equals(root)){shownRoot=root;((CardLayout)shell.getLayout()).show(shell,root);}
         if(dashboard!=null)lobby.profile(dashboard.profile());updateNavigation();
@@ -156,7 +155,7 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
         for(JButton action:new JButton[]{refresh,logout}){JMenuItem item=new JMenuItem(action.getText());item.setEnabled(action.isEnabled());item.addActionListener(e->action.doClick(0));menu.add(item);}menu.show(playerEntry,0,playerEntry.getHeight());
     }
     private void displayDashboard(Dashboard data){
-        growth.observe(data);result.data(data);dashboard=data;profiles.show(data);String first=analysis.setMatches(data.history());
+        if(dashboard!=null&&dashboard.profile().username().equals(data.profile().username())&&data.profile().level()>dashboard.profile().level())audio.levelUp();shop.show(data);growth.observe(data);result.data(data);dashboard=data;profiles.show(data);String first=analysis.setMatches(data.history());
         if(finalSnapshot!=null&&data.history().stream().anyMatch(h->h.id().equals(currentMatch)))SwingUtilities.invokeLater(()->{if(!busy&&session!=null){String id=currentMatch;task(()->accountClient.report(session.token(),id),r->{if(currentMatch.equals(id)){result.report(r);analysis.showReport(r);if(reviewRequested){reviewRequested=false;tabs.setSelectedComponent(analysis);}}});}});
         else if(first!=null)SwingUtilities.invokeLater(()->loadLatestReport(data.history()));
     }
@@ -164,10 +163,11 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
         if(session==null||busy||analysis.report()!=null)return;String token=session.token();AccountClient client=accountClient;
         task(()->{for(History h:history)if(!h.result().equals("VOID")){try{return client.report(token,h.id());}catch(java.io.IOException error){if(error.getMessage()==null||!error.getMessage().contains("详细分析数据"))throw error;}}return null;},data->{if(data!=null)analysis.showReport(data);});
     }
+    private void shopAction(String[] request){if(session==null){showLogin();return;}if(busy)return;String token=session.token();AccountClient client=accountClient;task(()->{if(request[0].equals("BUY"))client.purchase(token,request[1],request[2]);else if(request[0].equals("EQUIP"))client.equip(token,request[1],request[2]);return client.dashboard(token);},data->{displayDashboard(data);audio.shopFeedback(request[0].equals("BUY"));status.setText("装备资料已更新");});}
     private void logout(){
         growth.clear();
         if(session==null||connection!=null)return;String token=session.token();AccountClient client=accountClient;
-        task(()->{try{client.logout(token);}catch(java.io.IOException ignored){}return true;},ignored->{session=null;accountClient=null;dashboard=null;profiles.clear();analysis.clear();tabs.setSelectedIndex(0);status.setText("已退出账号");});
+        task(()->{try{client.logout(token);}catch(java.io.IOException ignored){}return true;},ignored->{session=null;accountClient=null;dashboard=null;shop.show(null);profiles.clear();analysis.clear();tabs.setSelectedIndex(0);status.setText("已退出账号");});
     }
     private void cast(int slot){if(connection!=null&&tabs.getSelectedIndex()==0)connection.send("CAST "+slot);}
     private void move(String direction){if(connection!=null&&tabs.getSelectedIndex()==0)connection.send("MOVE "+direction);}
@@ -185,8 +185,8 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
     }
     private void watch(GameConnection c){
             c.start(s->SwingUtilities.invokeLater(()->{
-                if(connection!=c)return;if(!currentMatch.equals(s.matchId())){currentMatch=s.matchId();reviewRequested=false;finalSnapshot=null;result.stop();resultRefreshed=false;loadout.locked(false);ready.setEnabled(true);ready.setText("锁定技能 · 准备出发");view.clearEffects();}view.show(s,c.seat());audio.observe(s,c.seat());
-                lastStatus=s.status();roomHeading.setText("备战大厅  /  "+s.room());seats.setText(s.blueName()+"   VS   "+s.orangeName());roomMessage.setText(s.message());
+                if(connection!=c)return;if(!currentMatch.equals(s.matchId())){currentMatch=s.matchId();reviewRequested=false;finalSnapshot=null;result.stop();resultRefreshed=false;loadout.locked(false);ready.setEnabled(true);ready.setText("锁定技能 · 准备出发");view.clearEffects();}try{if(!s.mapData().isEmpty())mapPanel.showMap(territory.core.MapDefinition.decode(s.mapData()),c.seat()==0&&!s.ranked()&&s.status().equals("WAITING")&&ready.isEnabled()&&!PreparationPanel.isReady(s,1),s.ranked()?"竞技战场由服务端分配":c.seat()!=0?"由房主配置战场":!ready.isEnabled()||PreparationPanel.isReady(s,1)?"已有玩家准备 · 战场配置已锁定":"双方未准备时可配置战场");}catch(java.io.IOException invalid){status.setText("地图数据无效");}view.show(s,c.seat());audio.observe(s,c.seat());
+                lastStatus=s.status();preparation.showSnapshot(s,c.seat(),dashboard);
                 boolean playing=lastStatus.equals("RUNNING")||lastStatus.equals("RECONNECTING");
                 boolean countdown=lastStatus.equals("COUNTDOWN");if(lastStatus.equals("FINISHED")){if(finalSnapshot==null)result.baseline(dashboard);finalSnapshot=s;result.showResult(s,c.seat());showPlay("RESULT");}else showPlay(playing||countdown?"BATTLE":"PREP");for(int i=1;i<tabs.getTabCount();i++)tabs.setEnabledAt(i,!playing&&!countdown);if(lastStatus.equals("FINISHED"))navigation.setVisible(true);updateNavigation();
                 if(s.status().equals("FINISHED")&&s.message().contains("已保存")&&!resultRefreshed&&!busy){resultRefreshed=true;refresh();}
@@ -240,7 +240,7 @@ public final class NetworkApp extends JPanel implements AutoCloseable {
         task(()->{ReportFiles.excel(path,data);return path;},p->status.setText("历史战绩已导出："+p));}
     private void readLocal(){if(busy)return;JFileChooser chooser=new JFileChooser();chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Word / PDF / Excel","docx","pdf","xlsx"));if(chooser.showOpenDialog(this)!=JFileChooser.APPROVE_OPTION)return;
         Path path=chooser.getSelectedFile().toPath();task(()->ReportFiles.read(path),text->{JTextArea preview=new JTextArea(text,28,90);preview.setEditable(false);preview.setLineWrap(true);preview.setWrapStyleWord(true);JOptionPane.showMessageDialog(this,new JScrollPane(preview),"本地只读预览 · "+path.getFileName(),JOptionPane.INFORMATION_MESSAGE);status.setText("文件已读取，未修改任何账号数据");});}
-    @Override public void close(){disposed=true;result.stop();growth.clear();disconnect();audio.close();}
+    @Override public void close(){disposed=true;shop.stop();result.stop();growth.clear();disconnect();audio.close();}
     public static void main(String[] args){SwingUtilities.invokeLater(()->{
         NetworkApp panel=new NetworkApp();JFrame frame=new JFrame("领地争夺战 · 在线大厅");
         frame.setContentPane(panel);frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);

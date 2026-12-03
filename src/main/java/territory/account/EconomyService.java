@@ -1,0 +1,34 @@
+package territory.account;
+import java.sql.*;import java.util.*;import java.time.*;
+import territory.account.AccountData.Reward;
+/** Runs within the existing match transaction, never exposes a client balance setter. */
+final class EconomyService {
+ static final long LIMIT=9_000_000_000_000_000L;
+ private static final Properties CONFIG=new Properties();
+ static{try(var in=EconomyService.class.getResourceAsStream("/rewards.properties")){if(in!=null)CONFIG.load(in);else throw new IllegalStateException("Missing rewards.properties");for(String key:CONFIG.stringPropertyNames())if(!key.equals("reward.zone")&&!key.equals("friend.multiplier"))number(key);double factor=Double.parseDouble(CONFIG.getProperty("friend.multiplier"));if(factor<0||factor>1||!Double.isFinite(factor)||number("level.base")==0||number("level.step")==0||number("milestone.every")==0)throw new IllegalArgumentException("Invalid reward configuration");ZoneId.of(CONFIG.getProperty("reward.zone"));}catch(Exception e){throw new ExceptionInInitializerError(e);}}
+ static int number(String key){int value=Integer.parseInt(CONFIG.getProperty(key));if(value<0||value>1_000_000)throw new IllegalArgumentException("Invalid reward number "+key);return value;}
+ static void schema(Statement s)throws SQLException{
+  s.execute("CREATE TABLE IF NOT EXISTS economy(user_id INTEGER PRIMARY KEY REFERENCES users(id), coins INTEGER NOT NULL DEFAULT 0 CHECK(coins>=0 AND coins<=9000000000000000), exp INTEGER NOT NULL DEFAULT 0 CHECK(exp>=0 AND exp<=9000000000000000))");
+  s.execute("INSERT OR IGNORE INTO economy(user_id) SELECT id FROM users");
+  s.execute("CREATE TRIGGER IF NOT EXISTS economy_new_user AFTER INSERT ON users BEGIN INSERT INTO economy(user_id) VALUES(NEW.id); END");
+  s.execute("CREATE TABLE IF NOT EXISTS economy_ledger(user_id INTEGER NOT NULL REFERENCES users(id), source TEXT NOT NULL, coins INTEGER NOT NULL CHECK(coins>=0), exp INTEGER NOT NULL CHECK(exp>=0), match_id TEXT REFERENCES matches(id), PRIMARY KEY(user_id,source))");
+  s.execute("CREATE TABLE IF NOT EXISTS daily_claims(user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(user_id,day,kind))");
+  s.execute("CREATE TABLE IF NOT EXISTS match_rewards(match_id TEXT NOT NULL REFERENCES matches(id), user_id INTEGER NOT NULL REFERENCES users(id), opponent_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, friend INTEGER NOT NULL, eligible INTEGER NOT NULL, coins INTEGER NOT NULL, exp INTEGER NOT NULL, before_level INTEGER NOT NULL, after_level INTEGER NOT NULL, code TEXT NOT NULL, PRIMARY KEY(match_id,user_id))");
+  s.execute("CREATE INDEX IF NOT EXISTS rewards_daily ON match_rewards(user_id,day,friend,eligible)");
+ }
+ static long[] balance(Connection c,long user)throws SQLException{try(var s=c.prepareStatement("SELECT coins,exp FROM economy WHERE user_id=?")){s.setLong(1,user);try(var r=s.executeQuery()){if(!r.next())throw new SQLException("Missing economy account");return new long[]{r.getLong(1),r.getLong(2)};}}}
+ private static void grant(Connection c,long user,String key,long coins,long exp,String match)throws SQLException{try(var s=c.prepareStatement("INSERT OR IGNORE INTO economy_ledger VALUES(?,?,?,?,?)")){s.setLong(1,user);s.setString(2,key);s.setLong(3,coins);s.setLong(4,exp);s.setString(5,match);if(s.executeUpdate()==0)return;}var old=balance(c,user);long nextCoins=Math.addExact(old[0],coins),nextExp=Math.addExact(old[1],exp);if(nextCoins>LIMIT||nextExp>LIMIT)throw new SQLException("Economy limit");try(var s=c.prepareStatement("UPDATE economy SET coins=?,exp=? WHERE user_id=?")){s.setLong(1,nextCoins);s.setLong(2,nextExp);s.setLong(3,user);if(s.executeUpdate()!=1)throw new SQLException("Missing economy account");}}
+ private static long count(Connection c,long user,long opponent,String day)throws SQLException{String sql="SELECT count(*) FROM match_rewards WHERE user_id=? AND day=? AND friend=1 AND eligible=1"+(opponent<0?"":" AND opponent_id=?");try(var s=c.prepareStatement(sql)){s.setLong(1,user);s.setString(2,day);if(opponent>=0)s.setLong(3,opponent);try(var r=s.executeQuery()){r.next();return r.getLong(1);}}}
+ static void settle(Connection c,MatchResult m,long user,long opponent,MatchResult.Stats stats,boolean won,List<String> before,List<String> after)throws SQLException{
+  var old=balance(c,user);int oldLevel=ProgressionService.level(old[1]);String day=Instant.parse(m.endedAt()).atZone(ZoneId.of(CONFIG.getProperty("reward.zone"))).toLocalDate().toString();boolean eligible=m.endCode()==MatchResult.EndCode.NORMAL&&m.outcome()!=MatchResult.Outcome.VOID;String code=eligible?"NORMAL":"INELIGIBLE_"+m.endCode();
+  if(eligible&&!m.ranked()&&(count(c,user,-1,day)>=number("friend.daily.limit")||count(c,user,opponent,day)>=number("friend.pair.limit"))){eligible=false;code="FRIEND_LIMIT";}
+  double multiplier=m.ranked()?1:Double.parseDouble(CONFIG.getProperty("friend.multiplier"));
+  if(eligible){long coins=number("complete.coins")+(won?number("win.coins"):0),exp=number("complete.exp")+(won?number("win.exp"):0);if((long)stats.area()*2>=m.playable()){coins+=number("excellent.coins");exp+=number("excellent.exp");}grant(c,user,"MATCH:"+m.id(),(long)Math.floor(coins*multiplier),(long)Math.floor(exp*multiplier),m.id());
+   for(String achievement:after)if(!before.contains(achievement))grant(c,user,"ACH:"+achievement,(long)Math.floor(number("achievement.coins")*multiplier),(long)Math.floor(number("achievement.exp")*multiplier),m.id());
+   if(won&&m.ranked())try(var s=c.prepareStatement("INSERT OR IGNORE INTO daily_claims VALUES(?,?,'FIRST_WIN')")){s.setLong(1,user);s.setString(2,day);if(s.executeUpdate()==1)grant(c,user,"FIRST_WIN:"+day,number("firstwin.coins"),number("firstwin.exp"),m.id());}
+   int level=ProgressionService.level(balance(c,user)[1]);for(int n=oldLevel+1;n<=level;n++){grant(c,user,"LEVEL:"+n,number("level.coins"),0,m.id());if(n%number("milestone.every")==0)grant(c,user,"MILESTONE:"+n,number("milestone.coins"),0,m.id());}
+  }
+  var now=balance(c,user);try(var s=c.prepareStatement("INSERT INTO match_rewards VALUES(?,?,?,?,?,?,?,?,?,?,?)")){s.setString(1,m.id());s.setLong(2,user);s.setLong(3,opponent);s.setString(4,day);s.setBoolean(5,!m.ranked());s.setBoolean(6,eligible);s.setLong(7,now[0]-old[0]);s.setLong(8,now[1]-old[1]);s.setInt(9,oldLevel);s.setInt(10,ProgressionService.level(now[1]));s.setString(11,code);s.executeUpdate();}
+ }
+ static Reward reward(Connection c,String match,long user)throws SQLException{try(var s=c.prepareStatement("SELECT coins,exp,before_level,after_level,code FROM match_rewards WHERE match_id=? AND user_id=?")){s.setString(1,match);s.setLong(2,user);try(var r=s.executeQuery()){return r.next()?new Reward(r.getLong(1),r.getLong(2),r.getInt(3),r.getInt(4),r.getString(5)):Reward.legacy();}}}
+}

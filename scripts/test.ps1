@@ -14,6 +14,8 @@ $classPath = $output + [IO.Path]::PathSeparator + (Join-Path $root 'lib/*')
 if ($LASTEXITCODE -ne 0) { throw 'Core tests failed' }
 & $java -cp $output territory.core.EngineTest
 if ($LASTEXITCODE -ne 0) { throw 'Engine tests failed' }
+& $java -cp ($output + [IO.Path]::PathSeparator + (Join-Path $root 'lib/*')) territory.core.MapGenerationTest
+if ($LASTEXITCODE -ne 0) { throw 'Map generation tests failed' }
 & $java -cp $output territory.core.BoostTest
 if ($LASTEXITCODE -ne 0) { throw "Boost tests failed" }
 & $java -cp $output territory.core.TacticsTest
@@ -26,8 +28,14 @@ if ($LASTEXITCODE -ne 0) { throw 'Input tests failed' }
 if ($LASTEXITCODE -ne 0) { throw 'UI flow tests failed' }
 & $java '-Djava.awt.headless=true' -cp $output territory.client.PolishTest
 if ($LASTEXITCODE -ne 0) { throw 'Polish tests failed' }
+& $java '-Djava.awt.headless=true' -cp $output territory.client.ShopPolishTest
+if ($LASTEXITCODE -ne 0) { throw 'Shop polish tests failed' }
 & $java '-Djava.awt.headless=true' -cp $output territory.client.V3UiTest
 if ($LASTEXITCODE -ne 0) { throw 'V3 UI tests failed' }
+& $java -cp $classPath territory.account.ShopTest
+if ($LASTEXITCODE -ne 0) { throw 'Shop tests failed' }
+& $java -cp $classPath territory.account.EconomyTest
+if ($LASTEXITCODE -ne 0) { throw 'Economy tests failed' }
 & $java -cp $classPath territory.account.RepositoryTest
 if ($LASTEXITCODE -ne 0) { throw 'Repository tests failed' }
 Push-Location $root
@@ -35,6 +43,8 @@ try {
     & $java '-Djava.awt.headless=true' -cp $classPath territory.analysis.AnalysisTest
     if ($LASTEXITCODE -ne 0) { throw 'Analysis/export tests failed' }
 } finally { Pop-Location }
+& $java -cp $classPath territory.net.ShopNetworkTest
+if ($LASTEXITCODE -ne 0) { throw 'Shop network tests failed' }
 & $java -cp $classPath territory.net.NetworkTest
 if ($LASTEXITCODE -ne 0) { throw 'Network tests failed' }
 & $java '-Djava.awt.headless=true' -cp $classPath territory.client.NetworkUiTest

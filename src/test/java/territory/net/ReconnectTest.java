@@ -19,7 +19,7 @@ public final class ReconnectTest {
             Thread thread=new Thread(()->{try{server.serve();}catch(IOException e){throw new RuntimeException(e);}});thread.setDaemon(true);thread.start();
             AccountClient account=new AccountClient("127.0.0.1",server.port());char[] secret="Reconnect-test-Password!".toCharArray();
             account.register("ResumeBlue",secret);account.register("ResumeOrange",secret);
-            var blueUser=account.login("ResumeBlue",secret);var orangeUser=account.login("ResumeOrange",secret);java.util.Arrays.fill(secret,'\0');
+            var blueUser=account.login("ResumeBlue",secret);var orangeUser=account.login("ResumeOrange",secret);java.util.Arrays.fill(secret,'\0');account.equip(blueUser.token(),"TRAIL","trail_dash");
             try(GameConnection blue=new GameConnection("127.0.0.1",server.port(),"CREATE",blueUser.token());GameConnection orange=new GameConnection("127.0.0.1",server.port(),"JOIN "+blue.room(),orangeUser.token())){
                 var b=new LinkedBlockingQueue<Snapshot>();var o=new LinkedBlockingQueue<Snapshot>();blue.start(b::offer,s->{});orange.start(o::offer,s->{});
                 blue.send("READY");orange.send("READY");await(b,s->s.status().equals("RUNNING"),8);
@@ -31,7 +31,7 @@ public final class ReconnectTest {
                 try(GameConnection resumed=new GameConnection("127.0.0.1",server.port(),"RESUME "+blue.room(),blueUser.token())){
                     check(resumed.seat()==0&&resumed.room().equals(blue.room()),"Resume restores original seat and room");
                     var restored=new LinkedBlockingQueue<Snapshot>();resumed.start(restored::offer,s->{});Snapshot current=await(restored,s->s.status().equals("RUNNING"),8);
-                    check(current.blue().haste()>0&&current.blue().abilities().get(0).cooldown()>0&&current.blue().energy()<5,"Resume retains buffs, cooldown and energy");
+                    check(current.blueStyle().contains("trail_dash"),"Resume retains equipped cosmetics");check(current.blue().haste()>0&&current.blue().abilities().get(0).cooldown()>0&&current.blue().energy()<5,"Resume retains buffs, cooldown and energy");
                     resumed.send("MOVE UP");Snapshot moved=await(restored,s->s.blue().y()<current.blue().y(),8);
                     check(moved.blue().deaths()==current.blue().deaths(),"Reconnected player can steer without respawn");
                     orange.close();await(restored,s->s.status().equals("FINISHED")&&s.message().contains("已保存"),8);

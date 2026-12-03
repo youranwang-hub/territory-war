@@ -26,7 +26,7 @@ AccountService 生成 32 字节随机会话令牌，内存保存、八小时有�
 
 ## 账号协议（最初于 TERRITORY/4 引入）
 
-当前握手版本为 TERRITORY/7，房间生命周期扩展见 RESULT-POLISH.md；下述账号请求约定继续保留。
+当前握手版本为 TERRITORY/10，房间生命周期扩展见 RESULT-POLISH.md；下述账号请求约定继续保留。
 
 每次连接先发送版本，再发送请求名，之后按下表顺序写入 UTF 字段。账号操作使用短连接，回复 OK 或 ERROR；错误时不发送成功载荷。
 
@@ -73,3 +73,9 @@ MATCH 选择一个已有的等待中竞技房间，没有则创建；当前只�
 32 项仓储测试使用独立临时 SQLite 文件，验证随机盐、错误密码、重复名、重启保留、账号隔离、Elo、好友局不改分、作废局、成就与称号、UUID 去重，以及在第二名玩家插入时用数据库触发器制造失败后整场回滚、重新提交成功。TCP 测试验证账号登录、伪造令牌拒绝、重复账号占房拒绝、房间和技能、战绩保存、公共排行和个人历史隔离、快速匹配计分、称号显示、双方断线作废。界面渲染使用虚构 DTO，不写入正式库。
 
 依赖脚本固定 SQLite JDBC 3.54.1.0、SLF4J API/NOP 1.7.36 及 SHA-256。驱动与依赖从 Maven Central 下载，缓存后可离线运行。实现参考 [SQLite JDBC 官方仓库](https://github.com/xerial/sqlite-jdbc)；口令迭代参数参考 [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。SQLite JDBC 的许可与通知包含在驱动 JAR 中，源码许可见其官方仓库；SLF4J 采用 MIT 许可，见 [SLF4J licensing](https://www.slf4j.org/license.html)。
+
+
+V1.1经济与等级采用数据库版本4；新增表、奖励资格、迁移和测试约定见TDD-V1.0.md的Phase 2章节。Energy、Coin、EXP和Elo禁止互换；当前没有商城购买接口。
+
+
+V1.1 Phase 3：商城/装备使用TERRITORY/10与数据库版本5；购买事务、负向流水与所有权规则见TDD-V1.0.md的Phase 3章节。

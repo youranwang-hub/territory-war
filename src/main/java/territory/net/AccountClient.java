@@ -22,6 +22,8 @@ public final class AccountClient {
             return reader.read(in);
         }
     }
+    public void purchase(String token,String item,String id)throws IOException{request("BUY",out->{out.writeUTF(token);out.writeUTF(item);out.writeUTF(id);},in->null);}
+    public void equip(String token,String category,String item)throws IOException{request("EQUIP",out->{out.writeUTF(token);out.writeUTF(category);out.writeUTF(item);},in->null);}
     public void register(String username,char[] password)throws IOException{
         request("REGISTER",out->{out.writeUTF(username);out.writeUTF(new String(password));},in->null);
     }
