@@ -1,160 +1,233 @@
-# 领地争夺战 · Territory War
+# Territory War · 领地争夺战
 
-Java 17 + Swing/Graphics2D 双人实时领地竞技游戏。两名真人通过独立客户端连接服务端，操控飞行器离开己方领地形成轨迹，闭合后扩张疆域，并通过切断轨迹、争夺能源和释放技能展开对抗。不含 AI 对手。
+*A two-player territory battle built with Java.*
 
-## 正式版本范围
+![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=flat-square)
+![Swing / Graphics2D](https://img.shields.io/badge/UI-Swing%20%2F%20Graphics2D-2457F5?style=flat-square)
+![TCP](https://img.shields.io/badge/Network-TCP-455A64?style=flat-square)
+![SQLite](https://img.shields.io/badge/Storage-SQLite-003B57?style=flat-square)
 
-当前冻结范围为 V1.1 Phase 1–3 及已完成的 UI/UX、Game Feel 打磨：
+双人实时圈地竞技游戏：离开领地绘出轨迹，安全返回完成扩张，也可以截断对手的路线。使用独立客户端联机，支持技能选择、随机地图、战绩复盘与外观收藏。
 
-- 登录注册、竞技匹配、好友房间、技能盲选、开局倒计时、独立结算和连续对局。
-- 固定地图与服务端生成的左右镜像随机地图，战报保存真实初始布局。
-- 领地争夺、轨迹切断、死亡腐蚀、能源节点、随机补给、默认加速和四种可装配技能。
-- Elo、段位、称号、六种成就、历史战绩、领地趋势、移动热力图和关键事件。
-- 疆域币、经验等级、五类外观收藏、服务端购买校验、背包及装备持久化。
-- 平滑渲染、圈地/战斗/技能反馈、原创合成音乐和音效、独立音量控制。
-- DOCX/PDF 战报、XLSX 战绩导出，以及本地 DOCX/PDF/XLSX 只读预览。
-- 进行中对局的 15 秒意外断线重连。
+## 游戏展示
 
-**不继续开发 Phase 4 战术天赋、Phase 5 永久属性养成。** 外观和等级不改变竞技属性；不提供充值、抽奖、每日任务、聊天、旁观、完整操作回放或公网 NAT 穿透。
+![随机地图中的双人对战：领地、暴露轨迹与技能栏](docs/assets/battle.png)
 
-当前网络协议为 **TERRITORY/10**，数据库结构版本为 **5**。客户端和服务端必须使用匹配版本。
+| 技能装配与地图预览 | 对局分析 |
+| :---: | :---: |
+| ![备战页：Q/E技能选择与服务端确认的地图](docs/assets/preparation.png) | ![复盘页：双方领地占比随时间变化](docs/assets/analysis.png) |
 
-## 环境与技术栈
+<details>
+<summary>查看商城与外观预览</summary>
 
-- Windows、PowerShell、JDK 17 或以上；脚本优先使用 JAVA_HOME 或 PATH 中的真实 JDK。
-- Java 标准库：Swing、Graphics2D、Socket、集合/线程、Java Sound、JDBC。
-- SQLite JDBC 3.54.1.0、SLF4J API/NOP 1.7.36、PDFBox 3.0.8 及其依赖。
-- 首次下载依赖需要网络，脚本从 Maven Central 下载并校验固定 SHA-256，之后可离线使用。
-- PDF 导出默认使用 Windows 的 `simhei.ttf`；其他字体路径可用 `territory.font` Java 系统属性配置，详见 [分析与文件说明](docs/ANALYSIS-DELIVERY.md)。字体不随仓库分发。
+![商城：外观收藏、装备状态与动态战场预览](docs/assets/shop.png)
 
-项目采用标准 `src/main`、`src/test` 目录与 PowerShell 构建脚本，不依赖 Maven/Gradle。图标、外观和音频由代码生成；两个运行资源配置必须随编译结果复制。
+</details>
 
-## 构建与启动
+[观看或下载演示视频（MP4）](Java大作业演示视频.mp4)
 
-在项目根目录打开 PowerShell。预先准备依赖（启动和测试脚本也会执行此步骤）：
+截图取自项目已有课程报告中的客户端画面，使用隔离测试账号；战绩与成长数据由引擎模拟生成，演示对局采用加速逻辑时间。
 
-```powershell
-./scripts/setup.ps1
+## 项目介绍
+
+Territory War 是我的大学 Java 面向对象程序设计课程项目。它围绕双人圈地玩法，将规则计算、网络通信、桌面界面和数据持久化放在同一个应用中：玩家可以从登录、匹配和技能准备进入对战，结束后查看战绩、分析路线，再开始下一局。
+
+项目的设计重点是让这些环节使用一致的游戏状态。谁来判定碰撞、断线后如何恢复、重复结算怎样避免，这些问题与圈地玩法本身同样重要。实现采用 Java 17 标准库为主的方案，界面使用 Swing / Graphics2D，网络使用 Socket，长期数据存入 SQLite，不依赖游戏引擎。
+
+## 核心玩法
+
+在 60 × 40 的网格中，两名玩家操控持续移动的飞行器。离开己方领地后会留下暴露轨迹，返回领地后才完成圈地。路线越长，可能获得的面积越大，也越容易被对手截断。死亡会损失部分领地，并回到出生点重新出发。
+
+- **短局对抗**：单局最长 180 秒，达到 70% 领地占比可提前获胜；支持竞技匹配和六位房号好友局，不含 AI 对手。
+- **技能与资源取舍**：局前盲选两种技能，护盾、减速、撤离和超载分别对应不同风险；局内结合能源节点、补给和默认加速选择进攻时机。
+- **可复现的随机战场**：除固定地图外，支持按种子生成左右镜像地图，备战时预览双方实际使用的布局。
+- **局后回顾与再战**：查看领地趋势、移动热力图和关键事件；好友双方确认后留在原房间重新选技，竞技再战则重新匹配。
+- **成长与外观分离**：Elo、段位、成就记录对战成果；疆域币和经验用于成长展示与外观收藏，等级和装备不增加战斗属性。
+- **战报与音频**：支持 DOCX / PDF 战报、XLSX 战绩导出及只读预览，音乐和音效由代码合成并独立控制音量。
+
+详细技能规则见 [战术设计](docs/TACTICS.md)，可调参数见 [技能配置](src/main/resources/tactics.properties) 和 [奖励配置](src/main/resources/rewards.properties)。
+
+## 技术架构与实现
+
+```mermaid
+flowchart LR
+    A["Swing 客户端 A"] -->|操作意图 / TCP| S["GameServer：房间与生命周期"]
+    B["Swing 客户端 B"] -->|操作意图 / TCP| S
+    S --> G["GameEngine：移动、碰撞、圈地与胜负"]
+    G -->|不可变快照，经服务端发送| A
+    G -->|不可变快照，经服务端发送| B
+    G -->|观察者回调| C["BattleCollector：采样与事件"]
+    S -->|异步结算| R["AccountRepository / SQLite"]
+    C -->|分析数据随结算保存| R
 ```
 
-启动一个服务端：
+### 规则统一在服务端计算
+
+客户端只发送转向、施法、准备等操作意图，位置、碰撞、领地与胜负由服务端 `GameEngine` 计算。`GameMap` 分别用二维数组保存归属、核心区和障碍，让渲染、通行与圈地共享同一地图模型；核心规则不依赖 Swing、Socket 或 JDBC，也能单独测试。
+
+服务端以 20Hz 调度并发送全量 `Snapshot`。协议使用 `DataInputStream` / `DataOutputStream` 显式读写字段；每条连接的快照队列只保留最新一份，避免慢客户端拖住模拟。全量同步便于建立和恢复状态，但带宽开销高于增量协议。客户端在后台读写网络，通过 EDT 更新 Swing，短时位置插值只影响显示，不改变碰撞结果。
+
+代码入口：[GameEngine](src/main/java/territory/core/GameEngine.java)、[GameMap](src/main/java/territory/core/GameMap.java)、[GameServer](src/main/java/territory/net/GameServer.java)、[Snapshot](src/main/java/territory/net/Snapshot.java)。
+
+### 双 BFS：只填充本次新围住的区域
+
+仅将“从地图边界不可达”的格子判为圈地，会把原来就封闭的空洞一起填入。`TerritoryManager` 在加入本次轨迹前后分别执行外部 BFS，取两次可达集合的差，再合并轨迹、过滤障碍与敌方核心。所有变化先计算完成，再统一提交，避免扫描过程中修改地图影响判断。
+
+四邻接网格中，两次遍历与候选扫描的总时间、辅助空间均为 **O(宽 × 高)**。死亡后的领地腐蚀也使用多源 BFS，从边缘向内删除并保留核心。
+
+代码入口：[TerritoryManager](src/main/java/territory/core/TerritoryManager.java)。
+
+### 随机地图：生成之后还要验证
+
+`MapGenerator` 按种子生成镜像障碍和能源节点，`MapValidator` 检查出生安全区、对称性、全图连通性、局部通行度及自动转向的小循环。尝试次数有上限，失败时回退固定布局，避免无限重抽。
+
+对局保存完整初始 `MapDefinition`，而不只保存种子。即使后续调整生成算法，历史战报仍能展示原来的地图。
+
+代码入口：[MapGenerator](src/main/java/territory/core/MapGenerator.java)、[MapValidator](src/main/java/territory/core/MapValidator.java)。
+
+### 房间可以延续，单局状态必须隔离
+
+每场对局有独立 UUID。客户端指令携带当前对局标识，好友再战时重建引擎、采集器和输入状态，旧局延迟到达的操作不会作用于新局。再战还需等待结算保存完成及双方确认。
+
+进行中意外断线会冻结模拟，允许玩家在 **15 秒**内使用原账号令牌恢复席位。主动退出按退出规则结算；服务端重启后，内存房间无法恢复。
+
+设计说明：[网络通信](docs/NETWORK.md)、[对局生命周期](docs/MATCH-LOOP.md)。
+
+### 事务负责完整写入，唯一标识负责防止重复
+
+账号与战绩通过 `AccountRepository` 访问 SQLite。一次结算在同一事务中保存双方成绩、积分、奖励、地图与分析数据，任一步写入失败则整体回滚；对局 UUID 防止重试时重复计分。
+
+商城价格由服务端目录提供，购买事务同时处理余额、所有权与请求收据，重复请求不重复扣款。结算放在独立执行器中，避免磁盘 I/O 阻塞游戏调度。密码使用随机盐和 PBKDF2-HMAC-SHA256 保存，客户端通过会话令牌访问账号数据。
+
+代码入口：[SqliteAccountRepository](src/main/java/territory/account/SqliteAccountRepository.java)。
+
+### Swing 自绘与战绩分析
+
+界面使用 Graphics2D 绘制地图、飞行器、轨迹和反馈效果。战场、比分和技能栏分区布局，地图按等比缩放；圈地高亮由确认后的归属差分触发，重生时重置插值基线，避免飞行器在画面上横穿地图。
+
+`GameObserver` 将规则事件交给 `BattleCollector`，采集领地趋势、移动到访次数及关键事件。分析页将这些数据绘制成曲线、热力图和事件线，并支持战报导出。它用于回顾对局，不是逐帧操作回放。
+
+代码入口：[BattlePolish](src/main/java/territory/client/BattlePolish.java)、[BattleCollector](src/main/java/territory/analysis/BattleCollector.java)、[AnalysisPanel](src/main/java/territory/client/AnalysisPanel.java)。
+
+## 快速启动
+
+### 环境
+
+- Windows、PowerShell、**JDK 17 或以上**，配置 `JAVA_HOME` 或确保 PATH 中可找到 JDK。
+- 首次运行需联网下载依赖，脚本会校验固定 SHA-256；依赖准备完成后可离线运行。
+- 使用项目自带 PowerShell 脚本编译，无需 Maven / Gradle。PDF 导出需要中文 TrueType 字体，默认使用 Windows 黑体，配置见 [文件与音频说明](docs/ANALYSIS-DELIVERY.md)。
 
 ```powershell
+git clone https://github.com/youranwang-hub/territory-war.git
+cd territory-war
+./scripts/setup.ps1
 ./scripts/run.ps1 -Mode server
 ```
 
-再打开两个 PowerShell 窗口，分别启动客户端：
+保持服务端运行，再打开两个 PowerShell 窗口，分别在项目根目录执行：
 
 ```powershell
 ./scripts/run.ps1 -Mode client
 ```
 
-启动脚本会重新编译主程序到 `build/classes`、复制配置并启动所选入口。若 JDK 未自动识别，可添加 `-JdkHome '你的JDK目录'`。默认不传 Mode 时启动本地双人原型：
+脚本会编译源码并复制配置。若未找到 JDK，可在启动或测试命令后添加 `-JdkHome '你的JDK目录'`。
+
+### 连接并开始一局
+
+1. 同机连接使用 `127.0.0.1:5050`；局域网填写服务端电脑 IP，并允许 Java 通过专用网络防火墙。客户端与服务端需使用匹配版本。
+2. 两名玩家注册、登录不同账号。在大厅选择竞技匹配，或由一方创建好友房，另一方输入六位房号加入。
+3. 备战时选择 Q / E 两种不同技能。好友房主可在双方未准备时配置地图，点击应用后同步预览。
+4. 双方锁定技能，倒计时后开始。结算时可查看战报，或选择再次对战。
+
+| 联机操作 | 按键 |
+| --- | --- |
+| 转向（飞行器持续移动） | WASD 或方向键 |
+| 两槽技能 | Q / E，也可点击技能卡 |
+| 默认免费加速 | 长按空格 |
+
+联机失焦不暂停；关闭窗口属于主动退出。意外断线时客户端自动尝试重连。
+
+<details>
+<summary>本地双人模式与自定义服务端</summary>
+
+无需账号体验本地共用键盘对战：
 
 ```powershell
 ./scripts/run.ps1 -Mode local
 ```
 
-自定义服务端端口或数据路径：
+蓝方使用 WASD、Q/E、空格；橙方使用方向键、U/O、Shift。Enter 开始或暂停，Esc 返回暂停/菜单，暂停时 R 重开。本地模式不记录账号战绩。
+
+自定义端口和数据库位置：
 
 ```powershell
-./scripts/run.ps1 -Mode server -Port 5051 -Database 'D:/your-folder/territory-war.db'
+./scripts/run.ps1 -Mode server -Port 5051 -Database 'D:/game-data/territory-war.db'
 ```
 
-## 双人联机操作
+客户端连接时填写相同端口。默认数据位于 `data/territory-war.db`；手工备份前应停止服务端。
 
-1. 两名玩家注册并登录不同账号。用户名为 3–20 位字母、数字或下划线，不区分大小写；密码为 8–128 个字符。
-2. 同机连接 `127.0.0.1:5050`；局域网使用服务端电脑 IP，并允许 Java 的专用网络访问。自定义端口时客户端填写相同端口。
-3. 竞技模式双方点击“开始竞技匹配”；好友模式由一人创建房间，另一人使用六位房号加入。
-4. 备战页点击 Q/E 槽位，再点击技能卡片，选择两种不同技能。好友房主仅在双方未准备时可展开地图设置，选择固定或随机地图、填写种子并应用；竞技地图由服务端分配。
-5. 点击“锁定技能 · 准备出发”。备战准备后不可取消或更换技能，双方准备后公开装配，服务端统一进行三秒倒计时。
-6. 使用 WASD 或方向键控制自己，Q/E 释放装配技能，长按空格触发免费加速。首位玩家蓝方，第二位橙方。联机失焦不暂停。
-7. 结算后可查看战报并返回结算。竞技“再次对战”重新匹配；好友双方在结算页确认再战后回到原房间重新盲选。**结算页的再战准备可取消，与备战锁定不同。**
+</details>
 
-准备阶段退出不记战绩。进行中主动退出判负；双方在 250ms 合并窗口内主动退出则作废。意外断线冻结双方状态并尝试重连，15 秒超时按现有退出规则结算；正常停服使进行中对局作废。准备阶段及结算后的房间不支持重连恢复。
+## 项目目录
 
-传输为未加密 TCP，适用于本机或可信局域网；未接入 TLS，不承诺公网直接连接。持续磁盘故障时会提示保存失败，未实现可靠补偿日志。
+```text
+src/main/java/territory/
+  core/        网格规则、圈地、碰撞、技能与地图生成
+  net/         TCP 连接、房间生命周期与状态快照
+  account/     认证、SQLite 仓储、积分、成长与外观交易
+  analysis/    对局采样、图表、战报编码与文件读写
+  client/      Swing 场景、输入、渲染与音频
+src/main/resources/  技能与奖励配置
+src/test/java/       自动化测试与视觉检查入口
+scripts/             依赖准备、构建、启动与测试
+docs/                技术设计与界面设计记录
+  assets/            README 展示截图
+```
 
-## 核心规则与技能
+运行后生成的 `lib/`、`build/` 和 `data/` 分别存放依赖、编译输出及本地数据。
 
-对局上限 180 秒，达到 70% 领地占比提前结束；占比分母为可通行格，不含障碍。角色持续移动，主动反向输入忽略；撞边界或障碍按既有顺序自动转向。返回己方领地闭合轨迹触发圈地，自撞轨迹或被敌方切断会死亡。死亡腐蚀 10% 领地，在出生点重生并保护 2 秒。
-
-固定地图为 60×40、5 个能源节点；随机地图保持相同行列与出生点，使用 `mirror-1` 左右镜像布局、192 格障碍、2 个普通及 2 个高价值节点。生成最多重试 32 次，通过连通性等校验，失败回退固定布局。好友随机地图再战会生成新种子，历史战报使用已保存布局。
-
-能源初始 20、上限 100、基础恢复 1/秒。节点归属由所在格领地决定，随机补给每 15 秒尝试刷新、最多同时两个，拾取恢复 15 能源。
-
-| 技能 | 能源 | 持续 | 冷却 | 效果 |
-|---|---:|---:|---:|---|
-| 默认加速 | 0 | 3秒 | 8秒 | 速度提高50%，长按触发 |
-| 轨迹护盾 | 35 | 4秒 | 15秒 | 抵挡一次敌方轨迹切断 |
-| 寒霜干扰 | 30 | 3秒 | 12秒 | 释放时8格范围内对手减速40% |
-| 紧急撤离 | 40 | 瞬时 | 20秒 | 放弃轨迹，返回出生点 |
-| 能源超载 | 15 | 10秒 | 30秒 | 实际节点收益翻倍，基础恢复不翻倍 |
-
-能源不足、冷却未结束或寒霜超范围时拒绝施法，不扣费、不启动冷却。规则细节及参数见 [战术设计](docs/TACTICS.md) 和 `src/main/resources/tactics.properties`；联机判定以服务端为准。
-
-本地模式共用键盘：蓝方 WASD、Q/E、空格；橙方方向键、U/O、Shift。Enter 开始/暂停/继续，Esc 暂停/菜单，暂停时 R 重开。本地模式不保密双方装配，不记录账号战绩；切换窗口自动暂停。
-
-## 成长与装备
-
-Elo 初始 1200、K=32，好友局不改分。段位为青铜、白银、黄金、铂金、钻石、王者。成就解锁称号，在档案页佩戴；排行榜仅显示真实玩家，战绩页显示最近 50 场。
-
-疆域币、累计 EXP、Elo 和局内能源相互独立。等级从1开始，升下一级需要 `100 + 50 × (当前等级−1)` EXP。奖励参数在 `src/main/resources/rewards.properties`：正常对局按完成、获胜、领地表现、新成就及竞技每日首胜发放；好友奖励减半并有每日次数限制。退出、作废、断线判负不发经济奖励，旧局不追发。升级和等级里程碑额外币数额当前为0，冻结版本不新增发币规则。
-
-商城提供飞行器、轨迹、圈地特效、击杀特效、胜利演出五类收藏。六款飞行器价格依次为0、300、500、600、800、1200疆域币；现有特效风格款免费。购买需再次确认且不自动装备；已拥有款可装备，非默认款可恢复默认。准备、对战及重连期间不能更换；服务端负责价格、余额、所有权及持久化校验。重复交易请求和对局结算有幂等保护。
-
-## 数据与资源安全
-
-默认正式数据库为 `data/territory-war.db`，保存账号、历史战绩、币/EXP、所有权及装备。结构与迁移 SQL 内嵌于 `SqliteAccountRepository`，没有需要手工执行的独立初始化 SQL 文件。
-
-数据库升级前自动建立同目录 `.pre-vN-UUID.db` 一致性备份。不要删除正式库或迁移快照，不要让旧程序打开高版本数据库；手工复制备份前先停止服务端。密码采用随机盐与 PBKDF2-HMAC-SHA256，令牌只驻留内存、有效8小时，服务端重启需重新登录。
-
-`lib/` 保留本地离线依赖；`data/`、数据库快照、`build/`、`output/`、课程原始要求和模板不上传 Git。`build/` 历史上含真实数据库快照及外部 Junction，**不能直接整目录递归清空**。忽略规则不等于删除授权。
-
-## 构建与回归验证
+## 测试与验证
 
 ```powershell
 ./scripts/test.ps1
 ```
 
-可添加 `-JdkHome '你的JDK目录'`。脚本编译主程序和测试，覆盖核心规则、1000种子地图校验、输入、技能、界面、账号/经济/购买事务、战报读写、真实 TCP、连续对局、15秒重连及渲染。测试使用隔离数据库，不更改正式账号；导出文件和截图会按需重新生成。实际耗时取决于机器和首次依赖下载。
+测试采用可直接运行的 Java 检查入口，使用隔离数据库和本机随机 TCP 端口。下表说明代码覆盖的场景，不作为所有环境下的通过率或性能承诺。
 
-原生窗口补充检查在编译后运行：
+| 关注点 | 测试场景与入口 |
+| --- | --- |
+| 圈地与碰撞 | 合法闭合、旧空洞、核心保护、非法路径和重生：`CoreTest`、`EngineTest` |
+| 随机地图 | 1000 个种子的校验、确定性、编解码与强制回退：`MapGenerationTest` |
+| 技能与输入 | 冷却、施法失败、长按加速、WASD、失焦清键：`TacticsTest`、`BoostTest`、`InputTest`、`HoldInputTest` |
+| 持久化与交易 | 重复结算、并发扣款、故障回滚、迁移与装备保存：`RepositoryTest`、`EconomyTest`、`ShopTest` |
+| 真实 TCP 与生命周期 | 房间隔离、联机购买、连续 10 局好友再战、旧命令及重连超时：`NetworkTest`、`ShopNetworkTest`、`MatchLoopTest`、`ReconnectTest` |
+| 文件与界面 | 战报读写、采样授权、音频数据、效果清理及离屏布局：`AnalysisTest`、`PolishTest`、`RenderTest` |
 
-```powershell
-java -cp 'build/classes;lib/*' territory.client.PreparationVisualTest
-java -cp 'build/classes;lib/*' territory.client.ShopVisualTest
-```
+完整执行清单见 [test.ps1](scripts/test.ps1)，测试源码见 [src/test/java](src/test/java)。多尺寸原生窗口检查另有 `PreparationVisualTest`、`ShopVisualTest` 等入口，位于 [客户端测试目录](src/test/java/territory/client)。自动化检查之外，跨机器长时间对战、网络抖动、高 DPI 与实际音频听感仍需补充人工验证。
 
-其他视觉入口位于 `src/test/java/territory/client`。自动化截图和本机 TCP 检查不替代交付设备的高 DPI、物理音频和跨机器长时间试玩。
+## 开发手记
 
-## 项目结构与维护文档
+**同一份状态需要有明确的维护者。** 如果客户端也计算胜负、修改领地，双方就需要处理更多冲突。本项目把竞技判定集中在服务端，让客户端负责交互与表现。代价是客户端需要等待确认，并用插值改善显示连续性。
 
-```text
-src/main/java/territory/
-  core/       地图、移动、圈地、技能与随机生成
-  net/        TCP服务端、客户端连接、权威状态快照
-  account/    SQLite仓储、认证、积分、成长与外观目录
-  analysis/   采样、图表、战报编码与文件读写
-  client/     Swing场景、主题、输入、渲染与音频
-src/main/resources/  技能及经济奖励配置
-src/test/java/       有效回归测试和视觉验证入口
-scripts/             构建、启动、依赖、测试及辅助脚本
-docs/                维护文档及保留的历史设计记录
-lib/                 本地离线依赖（忽略提交）
-data/                正式数据库及迁移快照（忽略提交）
-build/               构建/测试输出及保留的风险文件（忽略提交）
-output/              待单独确认的历史报告（忽略提交）
-```
+**再战是一次状态重建。** 保留好友房号不等于保留上一局引擎。新的 UUID、输入队列、采集器和准备状态需要一起更新，否则延迟消息和旧统计会进入下一局。
 
-- [技术设计及V1.1增量记录](docs/TDD-V1.0.md)
-- [网络设计](docs/NETWORK.md)、[账号与持久化](docs/ACCOUNTS.md)
-- [战术规则](docs/TACTICS.md)、[分析/文件/音频](docs/ANALYSIS-DELIVERY.md)
-- [生命周期](docs/MATCH-LOOP.md)、[结算与再战](docs/RESULT-POLISH.md)
-- [课程需求对应记录](docs/ROADMAP.md)
+**界面反馈与规则结果分开。** 填色扩散、粒子和结算动画按表现时间播放，领地归属和胜负在服务端已经确定。这样可以调整动画，而不改变碰撞或结算时机。
 
-历史 UI、手感及迭代文档保留其设计价值，文中阶段协议和旧截图不代表当前版本。独立 GDD 文件目前未在仓库中发现；保留现有引用，不补造来源。
+## 已知限制与相关文档
 
-材料制作脚本仅在明确需要时手工运行，不属于正常构建流程。现存 `output/report` 报告仍基于旧协议，尚不能当作当前版本最终报告；本轮保留，不重新生成报告、视频或交付压缩包。`scripts/package.ps1` 保留按需打包能力，不包含数据库、用户数据或本地课程模板。
+- 当前联机面向本机或可信局域网，传输未启用 TLS，也未实现 NAT 穿透。
+- 竞技匹配按可用房间配对，尚未按 Elo 分段；同一逻辑片段内双方闭合仍按固定蓝橙顺序处理，极端情况下存在顺序偏差。
+- 全量快照尚未增量压缩，未测定大规模并发容量。绘制定时器频率也不代表稳定显示帧率。
+- 重连仅恢复进行中的内存对局，无法跨服务端重启；持续磁盘故障可能保存失败，尚无可靠补偿日志。
+- 复盘是采样分析，不提供逐帧回放；文件预览不支持旧 DOC/XLS 或通用公式重算。
 
-仓库：[youranwang-hub/territory-war](https://github.com/youranwang-hub/territory-war)。正式发布状态以已验证提交为准；未创建发布标签或GitHub Release。
+| 文档 | 内容 |
+| --- | --- |
+| [核心技术设计](docs/TDD-V1.0.md) | 网格、双 BFS、随机地图、成长及交易设计 |
+| [网络设计](docs/NETWORK.md) / [对局生命周期](docs/MATCH-LOOP.md) | 同步、线程、房间状态与再战隔离 |
+| [账号与持久化](docs/ACCOUNTS.md) | 认证、战绩和事务设计 |
+| [战术规则](docs/TACTICS.md) | 技能、能源与碰撞规则 |
+| [分析、文件与音频](docs/ANALYSIS-DELIVERY.md) | 采样、导出、读取及音频实现 |
+| [对战反馈](docs/GAME-FEEL.md) / [结算交互](docs/RESULT-POLISH.md) | 动画、反馈与局后操作 |
+
+部分文档保留了早期设计与迭代记录，其中旧协议、参数和功能范围需结合后续章节及当前源码阅读。
