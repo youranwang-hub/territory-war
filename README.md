@@ -1,17 +1,20 @@
+<div align="center">
+
 # Territory War · 领地争夺战
 
-*A two-player territory battle built with Java.*
+Territory War 是一款用 Java 开发的双人实时圈地游戏。离开领地后，飞行器会留下轨迹。安全返回就能圈地，对手也可以趁你返回前截断轨迹。
 
-![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=flat-square)
-![Swing / Graphics2D](https://img.shields.io/badge/UI-Swing%20%2F%20Graphics2D-2457F5?style=flat-square)
-![TCP](https://img.shields.io/badge/Network-TCP-455A64?style=flat-square)
-![SQLite](https://img.shields.io/badge/Storage-SQLite-003B57?style=flat-square)
+赛前可选择技能和预览随机地图，赛后可回顾双方的路线与领地变化。
 
-在这款双人实时对战游戏中，玩家离开领地后会留下轨迹。安全返回即可圈地，对手则可以在途中截断轨迹。游戏支持技能选择、随机地图和赛后复盘。
+<img height="24" alt="Java 17" src="https://img.shields.io/badge/Java-17-5956AC?style=flat&amp;labelColor=2D3148"> <img height="24" alt="UI Swing / Graphics2D" src="https://img.shields.io/badge/UI-Swing%20%2F%20Graphics2D-5956AC?style=flat&amp;labelColor=2D3148"> <img height="24" alt="Network TCP" src="https://img.shields.io/badge/Network-TCP-396E62?style=flat&amp;labelColor=2D3148"> <img height="24" alt="Storage SQLite" src="https://img.shields.io/badge/Storage-SQLite-396E62?style=flat&amp;labelColor=2D3148">
 
-## 游戏展示
+[预览](#游戏展示) · [玩法](#核心玩法) · [架构](#技术架构与实现) · [运行](#快速启动) · [目录](#项目目录) · [测试](#测试与验证) · [开发手记](#开发手记)
 
 ![随机地图中的双人对战：领地、暴露轨迹与技能栏](docs/assets/battle.png)
+
+</div>
+
+## 游戏展示
 
 | 技能装配与地图预览 | 对局分析 |
 | :---: | :---: |
